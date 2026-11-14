@@ -144,7 +144,7 @@ FROM scratch
 # revision, version and created are the build's to set. Full license texts: /usr/share/doc/*/copyright,
 # /usr/local/share/doc/node/LICENSE, /usr/local/lib/python3.15/LICENSE.txt, and each package under node_modules
 # and site-packages.
-LABEL org.opencontainers.image.title="tunneld-it/prebuild/sandbox" \
+LABEL org.opencontainers.image.title="tunneld-it/sandbox-images/sandbox" \
   org.opencontainers.image.description="Python, Node, git, curl, jq, procps, iproute2, lsof, file and busybox for a rowdy sandbox, prebuilt by tunneld-it/sandbox-images" \
   org.opencontainers.image.url="https://tunneld.it" \
   org.opencontainers.image.source="https://github.com/tunneld-it/sandbox-images" \
