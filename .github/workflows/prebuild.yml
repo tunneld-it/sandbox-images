@@ -1,0 +1,143 @@
+name: Prebuild
+
+# MicroVM images prebuilt from <name>/Dockerfile into tunneld.it's
+# account, so a sandbox can start from one instead of building its own
+# (scaffoldly/rowdy#249). Each cell is rowdy's `--build`; a cell whose image is
+# already built reuses it.
+on:
+  # A FROM tag like latest moves without telling us.
+  schedule:
+    - cron: "23 7 * * *"
+  push:
+    branches: [main]
+    paths-ignore:
+      - README.md
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # Each prebuild's image, ghcr.io/tunneld-it/prebuild/<name>.
+  packages: write
+  # github@tunneld.it, the tunneld.it root's role in tunneld-it/infra.
+  id-token: write
+
+jobs:
+  build:
+    name: build (${{ matrix.name }}, ${{ matrix.platform }}, ${{ matrix.memory }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # A directory at the root, lowercase, as a ghcr.io name has to be.
+        name: [sandbox]
+        platform: [linux/amd64, linux/arm64]
+        # A VM is sized by its image, so each size is an image of its own.
+        memory: [512, 1024, 2048]
+        # rowdy builds for the runner's architecture.
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    concurrency:
+      group: prebuild-${{ matrix.name }}-${{ matrix.platform }}-${{ matrix.memory }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+
+      # Pushes the platform's image by digest to
+      # ghcr.io/tunneld-it/prebuild/<name>, then builds its microVM image.
+      # rowdy adds its own layer and resolves every layer's tag itself. The
+      # Action checks none of its inputs, so these have to be right here.
+      - name: Rowdy Build
+        id: rowdy
+        uses: scaffoldly/rowdy@github
+        with:
+          cloud: aws
+          compute: microvm
+          dockerfile: ${{ matrix.name }}/Dockerfile
+          name: ${{ matrix.name }}
+          memory: ${{ matrix.memory }}
+          layers-from: ghcr.io/tunneld-it/tunneld:latest
+        env:
+          ROWDY_BUILD: true
+          AWS_ROLE_ARN: arn:aws:iam::285263461359:role/github@tunneld.it
+
+      - name: Summary
+        env:
+          NAME: ${{ matrix.name }}
+          PLATFORM: ${{ matrix.platform }}
+          MEMORY: ${{ matrix.memory }}
+          STATUS: ${{ steps.rowdy.outputs.status }}
+          ARN: ${{ steps.rowdy.outputs.arn }}
+          IMAGE: ${{ steps.rowdy.outputs.image }}
+        run: |
+          {
+            echo "### $NAME, $PLATFORM, $MEMORY MiB: $STATUS"
+            echo
+            echo "- microVM image: \`$ARN\`"
+            echo "- image: \`$IMAGE\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The combine job reads every cell's digest from these.
+      - name: Digest
+        env:
+          DIGEST: ${{ steps.rowdy.outputs.digest }}
+        run: |
+          test -n "$DIGEST"
+          mkdir -p digest
+          echo "$DIGEST" > digest/digest
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.name }}-${{ runner.arch }}-${{ matrix.memory }}
+          path: digest/digest
+          retention-days: 1
+
+  # Each cell pushed its platform's image by digest alone, so :latest is made
+  # here: one index per prebuild, with one digest per platform. Cells of one
+  # Dockerfile and platform push the identical digest whatever their memory.
+  combine:
+    needs: build
+    # A prebuild whose cells all passed still gets its tag when another's failed.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: digest-*
+          path: digests
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag latest
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          failed=0
+          for name in $(find digests -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sed -E 's/^digest-(.+)-(X64|ARM64)-[0-9]+$/\1/' | sort -u); do
+            refs=()
+            for arch in X64 ARM64; do
+              digests=$(cat digests/digest-"$name"-"$arch"-*/digest 2>/dev/null | sort -u || true)
+              if [ -z "$digests" ]; then
+                echo "::warning title=Prebuild::$name has no $arch image this run, so its :latest is left as it was."
+                continue 2
+              fi
+              if [ "$(echo "$digests" | wc -l)" -ne 1 ]; then
+                echo "::error title=Prebuild::$name's $arch cells pushed different digests, so its build isn't reproducible and its :latest is left as it was: ${digests//$'\n'/ }"
+                failed=1
+                continue 2
+              fi
+              refs+=("ghcr.io/$OWNER/prebuild/$name@$digests")
+            done
+            docker buildx imagetools create -t "ghcr.io/$OWNER/prebuild/$name:latest" "${refs[@]}"
+            echo "- \`ghcr.io/$OWNER/prebuild/$name:latest\`: ${refs[*]}" >> "$GITHUB_STEP_SUMMARY"
+          done
+          exit "$failed"
