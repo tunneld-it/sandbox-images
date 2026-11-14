@@ -7,8 +7,8 @@
 # Copyright (c) 2015 Joyent, Inc. MIT: see LICENSE.docker-node. The node stage comes from nodejs/docker-node at
 # 4730c96eda1aefbf7b952fd725d6b37e9e531a8c.
 # Modifications copyright 2026 Scaffoldly.
-# Modified: rebuilt on debian-slim from only the files Python, Node, git, curl, jq, procps, iproute2, lsof, file and
-# busybox need, so without compilers, -dev
+# Modified: rebuilt on debian-slim from only the files Python, Node, git, curl, jq, procps, iproute2, lsof, file,
+# busybox, s3fs and bindfs need, so without compilers, -dev
 # libraries, gh, Yarn or Node's headers; Python, Node and the Node release keys are bumped; ca-certificates, the pip and certifi upgrade,
 # and NODE_OPTIONS come from e2bdev/base's image history. Its removal of the emSign ECC G3 and Comodo AAA roots is
 # left out, as trixie's ca-certificates no longer ships them.
@@ -57,8 +57,8 @@ RUN ARCH= && dpkgArch="$(dpkg --print-architecture)" \
   && mv /opt/node/LICENSE /opt/node/share/doc/node/LICENSE \
   && ln -s node /opt/node/bin/nodejs
 
-# Python, Node, git, curl, jq, procps, iproute2, lsof, file and busybox, each with only the shared libraries it
-# links, in a tree for the final image.
+# Python, Node, git, curl, jq, procps, iproute2, lsof, file, busybox, s3fs and bindfs, each with only the shared
+# libraries it links, in a tree for the final image.
 FROM python:3.15.2-slim AS rootfs
 
 # The final image is assembled by COPY, so its SBOM needs this stage scanned too.
@@ -69,18 +69,19 @@ ARG BUILDKIT_SBOM_SCAN_STAGE=true
 ARG SOURCE_DATE_EPOCH
 
 RUN DEBIAN_FRONTEND=noninteractive apt-get update && apt-get install -y --no-install-recommends \
-  busybox ca-certificates curl file git iproute2 jq libatomic1 libstdc++6 lsof procps
+  bindfs busybox ca-certificates curl file git iproute2 jq libatomic1 libstdc++6 lsof procps s3fs
 
 RUN pip install --no-cache-dir --upgrade "pip>=26.2.2" "certifi>=2026.10.19"
 
 COPY --from=node /opt/node/ /usr/local/
 
-# /lib is a symlink on Debian, so each library lands under its resolved directory. libc comes from the final base.
+# /lib is a symlink on Debian, so each library lands under its resolved directory, as its soname link and the file
+# that link resolves to. libc comes from the final base.
 RUN set -eu \
   && mkdir /rootfs \
   && cp -a --parents \
     /etc/ca-certificates.conf /etc/ssl \
-    /etc/magic /etc/magic.mime \
+    /etc/fuse.conf /etc/magic /etc/magic.mime /etc/mime.types \
     /usr/bin/busybox /usr/bin/curl /usr/bin/file /usr/bin/git /usr/bin/ip /usr/bin/jq /usr/bin/lsof /usr/bin/ss \
     /usr/lib/git-core /usr/lib/ssl /usr/share/ca-certificates /usr/share/git-core /usr/share/iproute2 \
     /usr/local/bin/node /usr/local/bin/nodejs /usr/local/bin/npm /usr/local/bin/npx \
@@ -88,7 +89,7 @@ RUN set -eu \
     /usr/local/lib/libpython3.15.so.1.0 /usr/local/lib/libpython3.so \
     /usr/local/lib/node_modules/npm /usr/local/lib/python3.15 /usr/local/share/doc/node \
     /rootfs \
-  && dpkg -L procps | grep -E '^/usr/s?bin/' | xargs cp -a --parents -t /rootfs \
+  && dpkg -L bindfs fuse3 procps s3fs | grep -E '^/usr/s?bin/' | xargs cp -a --parents -t /rootfs \
   && dpkg -L libmagic-mgc | grep 'magic\.mgc$' | xargs cp -a --parents -t /rootfs \
   && find /usr/share/doc -name copyright -exec cp -a --parents {} /rootfs \; \
   && find /rootfs -type f -perm /111 -o -type f -name '*.so*' \
@@ -97,10 +98,11 @@ RUN set -eu \
     | sort -u \
     | grep -vE '/lib(c|m|dl|pthread|rt|util|resolv|nsl|nss_[a-z]+)\.so' \
     | while read -r lib; do \
-        dir="$(readlink -f "$(dirname "$lib")")"; \
-        mkdir -p "/rootfs$dir"; \
-        cp -L "$lib" "/rootfs$dir/"; \
-      done
+        echo "$(readlink -f "$(dirname "$lib")")/$(basename "$lib")"; \
+        readlink -f "$lib"; \
+      done \
+    | sort -u \
+    | xargs cp -a --parents -t /rootfs
 
 FROM debian:trixie-slim AS assembled
 
@@ -115,7 +117,7 @@ COPY --from=rootfs /rootfs/ /
 
 # busybox fills in only the tools nothing on PATH provides. Its own --install would put some in /usr/sbin, ahead of
 # the real ones in /usr/bin.
-RUN ldconfig \
+RUN ! ldconfig 2>&1 | grep . \
   && rm -f /var/cache/ldconfig/aux-cache \
   && for tool in $(busybox --list); do command -v "$tool" >/dev/null || ln -s busybox "/usr/bin/$tool"; done \
   && echo 'export NODE_OPTIONS="--use-openssl-ca${NODE_OPTIONS:+ $NODE_OPTIONS}"' > /etc/profile.d/node-ca.sh \
@@ -136,6 +138,10 @@ RUN python3 --version \
   && lsof -v 2>&1 | grep -q revision \
   && file --version \
   && busybox --help >/dev/null \
+  && s3fs --version \
+  && bindfs --version \
+  && fusermount3 --version \
+  && test -u /usr/bin/fusermount3 \
   && rm -rf /tmp/node-compile-cache
 
 # A single layer. Environment and labels don't carry over from a COPY.
@@ -145,7 +151,7 @@ FROM scratch
 # /usr/local/share/doc/node/LICENSE, /usr/local/lib/python3.15/LICENSE.txt, and each package under node_modules
 # and site-packages.
 LABEL org.opencontainers.image.title="tunneld-it/sandbox-images/sandbox" \
-  org.opencontainers.image.description="Python, Node, git, curl, jq, procps, iproute2, lsof, file and busybox for a rowdy sandbox, prebuilt by tunneld-it/sandbox-images" \
+  org.opencontainers.image.description="Python, Node, git, curl, jq, procps, iproute2, lsof, file, busybox, s3fs and bindfs for a rowdy sandbox, prebuilt by tunneld-it/sandbox-images" \
   org.opencontainers.image.url="https://tunneld.it" \
   org.opencontainers.image.source="https://github.com/tunneld-it/sandbox-images" \
   org.opencontainers.image.vendor="tunneld.it" \
