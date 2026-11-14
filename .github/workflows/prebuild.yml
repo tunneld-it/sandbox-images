@@ -32,7 +32,7 @@ jobs:
         name: [sandbox]
         platform: [linux/amd64, linux/arm64]
         # A VM is sized by its image, so each size is an image of its own.
-        memory: [512, 1024, 2048, 4096]
+        memory: [512, 1024, 2048]
         # rowdy builds for the runner's architecture.
         include:
           - platform: linux/amd64

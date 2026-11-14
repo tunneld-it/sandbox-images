@@ -6,7 +6,7 @@ one instead of building its own image first.
 Each directory holds a Dockerfile. [`prebuild.yml`](.github/workflows/prebuild.yml)
 builds it for `linux/amd64` and `linux/arm64`, pushes each by digest to
 `ghcr.io/tunneld-it/sandbox-images/<name>`, makes its microVM images at 512,
-1024, 2048 and 4096 MiB in tunneld.it's AWS account with
+1024 and 2048 MiB in tunneld.it's AWS account with
 [rowdy](https://github.com/scaffoldly/rowdy)'s Action, and then tags `:latest`
 once both platforms are in. It runs daily, on every push to `main`, and on demand.
 
