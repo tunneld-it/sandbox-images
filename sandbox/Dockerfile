@@ -129,6 +129,8 @@ COPY --from=docker /usr/local/libexec/docker/cli-plugins/ /usr/local/libexec/doc
 
 COPY motd shrc /etc/
 
+COPY --chmod=755 dockerd /usr/local/sbin/dockerd
+
 # busybox fills in only the tools nothing on PATH provides. Its own --install would put some in /usr/sbin, ahead of
 # the real ones in /usr/bin.
 RUN ! ldconfig 2>&1 | grep . \
@@ -179,6 +181,7 @@ RUN python3 --version \
   && iptables --version | grep -q nf_tables \
   && ip6tables --version \
   && docker --version \
+  && test "$(command -v dockerd)" = /usr/local/sbin/dockerd \
   && dockerd --version \
   && runc --version \
   && containerd-shim-runc-v2 -v \
