@@ -1,11 +1,11 @@
-# The tunneld.it sandbox on Fedora: the same tools, users, PATH, MOTD and Docker as sandbox/debian, with everything
-# but Node and Docker from Fedora's packages.
+# The tunneld.it sandbox on Fedora: the same tools, users, PATH, MOTD, Docker and Podman as sandbox/debian, with
+# everything but Node and Docker from Fedora's packages. Fedora 44, as its podman is 5.x like Debian's.
 # Copyright (c) 2015 Joyent, Inc. MIT: see LICENSE.docker-node. The node stage comes from nodejs/docker-node at
 # 4730c96eda1aefbf7b952fd725d6b37e9e531a8c.
 
 # From https://github.com/nodejs/docker-node/blob/4730c96eda1aefbf7b952fd725d6b37e9e531a8c/26/trixie/Dockerfile, on
 # Fedora: dnf for its packages, and BuildKit's TARGETARCH for the architecture.
-FROM fedora:45 AS node
+FROM fedora:44 AS node
 
 ARG TARGETARCH
 
@@ -52,7 +52,7 @@ RUN ARCH= \
 # Docker Engine, its CLI, buildx and compose, all statically linked. dockerd runs containerd itself.
 FROM docker:29.10.1-dind AS docker
 
-FROM fedora:45 AS assembled
+FROM fedora:44 AS assembled
 
 # With it set, useradd stamps /etc/shadow with it rather than the build's date.
 ARG SOURCE_DATE_EPOCH
@@ -66,7 +66,7 @@ ENV NODE_OPTIONS=--use-openssl-ca
 # dnf's caches, logs and transaction history differ from build to build, so they go; the rpm database stays, so
 # dnf install still works.
 RUN dnf -y install --setopt=install_weak_deps=False --setopt=tsflags=nodocs \
-    bindfs busybox file fuse3 git-core iproute iptables-nft jq libatomic libstdc++ lsof procps-ng \
+    bindfs busybox file fuse3 git-core iproute iptables-nft jq libatomic libstdc++ lsof nftables podman procps-ng \
     python-unversioned-command python3 python3-pip s3fs-fuse util-linux \
   && dnf clean all \
   && rm -rf /var/cache/dnf /var/cache/libdnf5 /var/lib/dnf /var/log/dnf* /usr/lib/sysimage/libdnf5/transaction_history.sqlite*
@@ -85,7 +85,11 @@ COPY --from=docker /usr/local/libexec/docker/cli-plugins/ /usr/local/libexec/doc
 
 COPY common/motd common/shrc /etc/
 
-COPY --chmod=755 common/dockerd /usr/local/bin/dockerd
+COPY common/containers/ /etc/containers/
+
+COPY --chmod=755 common/dockerd common/podman /usr/local/bin/
+
+COPY --chmod=755 common/delegate-cgroups /usr/local/libexec/sandbox/delegate-cgroups
 
 # busybox fills in only the tools nothing on PATH provides.
 RUN busybox="$(command -v busybox)" \
@@ -96,6 +100,7 @@ RUN busybox="$(command -v busybox)" \
     -e "s|@PYTHON@|$(python3 -c 'import platform; print(platform.python_version())')|" \
     -e "s|@NODE@|$(node --version | cut -c2-)|" \
     -e "s|@DOCKER@|$(docker --version | cut -d' ' -f3 | tr -d ,)|" \
+    -e "s|@PODMAN@|$(podman --version | cut -d' ' -f3)|" \
     -e "s|@OS@|Fedora $(. /etc/os-release && echo "$VERSION_ID")|" \
     -e "s|@ARCH@|$TARGETARCH|" \
     -e "s|@INSTALL@|dnf install|" \
@@ -145,6 +150,14 @@ RUN python3 --version \
   && docker-init --version \
   && docker buildx version \
   && docker compose version \
+  && podman --version \
+  && test "$(readlink -f "$(command -v podman)")" = /usr/local/bin/podman \
+  && test "$(head -c 2 /usr/local/bin/podman)" = "#!" \
+  && test -x /usr/bin/podman \
+  && crun --version \
+  && conmon --version \
+  && nft --version \
+  && test -f /etc/containers/containers.conf.d/50-tunneld.conf \
   && ! grep -qE '@[A-Z]+@|\{[A-Z]\}' /etc/motd \
   && ! bash -i -c true 2>/dev/null | grep -q "$(printf '\033')" \
   && test -z "$(ENV=/etc/shrc sh -c true)" \
@@ -164,7 +177,7 @@ FROM scratch
 # /usr/local/share/doc/node/LICENSE, each package under node_modules, and /usr/share/licenses for Docker's
 # Apache-2.0.
 LABEL org.opencontainers.image.title="tunneld-it/sandbox-images/sandbox:fedora" \
-  org.opencontainers.image.description="Python, Node, Docker, git, curl, jq, procps, iproute, iptables, lsof, file, busybox, s3fs and bindfs on Fedora for a rowdy sandbox, prebuilt by tunneld-it/sandbox-images" \
+  org.opencontainers.image.description="Python, Node, Docker, Podman, git, curl, jq, procps, iproute, iptables, nftables, lsof, file, busybox, s3fs and bindfs on Fedora for a rowdy sandbox, prebuilt by tunneld-it/sandbox-images" \
   org.opencontainers.image.url="https://tunneld.it" \
   org.opencontainers.image.source="https://github.com/tunneld-it/sandbox-images" \
   org.opencontainers.image.vendor="tunneld.it" \
