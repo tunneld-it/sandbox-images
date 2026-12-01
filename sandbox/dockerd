@@ -1,0 +1,31 @@
+#!/bin/sh
+# Ahead of /usr/local/bin/dockerd on PATH. With cgroup v2, containers only get memory, cpu and pids limits once the
+# root cgroup hands its controllers down, and it can't while it holds processes, so those move to /init first. The
+# cgroup and mount steps are from docker-library/docker's dind script (Apache-2.0).
+set -e
+
+case "${1:-}" in
+  -v | --version | -h | --help) exec /usr/local/bin/dockerd "$@" ;;
+esac
+
+cg=/sys/fs/cgroup
+if [ -f "$cg/cgroup.controllers" ] && [ -w "$cg/cgroup.subtree_control" ] \
+  && ! grep -qw memory "$cg/cgroup.subtree_control"; then
+  mkdir -p "$cg/init"
+  tries=0
+  # New processes can land in the root group between the move and the write, so retry, but not forever.
+  until {
+    xargs -rn1 < "$cg/cgroup.procs" > "$cg/init/cgroup.procs" || :
+    sed -e 's/ / +/g' -e 's/^/+/' < "$cg/cgroup.controllers" > "$cg/cgroup.subtree_control"
+  } 2>/dev/null; do
+    tries=$((tries + 1))
+    if [ "$tries" -ge 20 ]; then
+      echo >&2 'dockerd: could not enable cgroup controllers, so container limits may not apply'
+      break
+    fi
+  done
+fi
+
+mount --make-rshared / 2>/dev/null || :
+
+exec /usr/local/bin/dockerd "$@"
