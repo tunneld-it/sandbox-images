@@ -8,7 +8,7 @@
 # 4730c96eda1aefbf7b952fd725d6b37e9e531a8c.
 # Modifications copyright 2026 Scaffoldly.
 # Modified: rebuilt on debian-slim from only the files Python, Node, git, curl, jq, procps, iproute2, lsof, file,
-# busybox, s3fs, bindfs and iptables need, plus Docker's static binaries, so without compilers, -dev
+# busybox, s3fs, bindfs, iptables, podman and nftables need, plus Docker's static binaries, so without compilers, -dev
 # libraries, gh, Yarn or Node's headers; Python, Node and the Node release keys are bumped; ca-certificates, the pip and certifi upgrade,
 # and NODE_OPTIONS come from e2bdev/base's image history. Its removal of the emSign ECC G3 and Comodo AAA roots is
 # left out, as trixie's ca-certificates no longer ships them.
@@ -60,8 +60,8 @@ RUN ARCH= && dpkgArch="$(dpkg --print-architecture)" \
 # Docker Engine, its CLI, buildx and compose, all statically linked. dockerd runs containerd itself.
 FROM docker:29.10.1-dind AS docker
 
-# Python, Node, git, curl, jq, procps, iproute2, lsof, file, busybox, s3fs, bindfs and iptables, each with only the
-# shared libraries it links, in a tree for the final image.
+# Python, Node, git, curl, jq, procps, iproute2, lsof, file, busybox, s3fs, bindfs, iptables, podman and nftables,
+# each with only the shared libraries it links, in a tree for the final image.
 FROM python:3.15.2-slim AS rootfs
 
 # The final image is assembled by COPY, so its SBOM needs this stage scanned too.
@@ -72,7 +72,8 @@ ARG BUILDKIT_SBOM_SCAN_STAGE=true
 ARG SOURCE_DATE_EPOCH
 
 RUN DEBIAN_FRONTEND=noninteractive apt-get update && apt-get install -y --no-install-recommends \
-  bindfs busybox ca-certificates curl file git iproute2 iptables jq libatomic1 libstdc++6 lsof procps s3fs
+  aardvark-dns bindfs busybox ca-certificates catatonit curl file git iproute2 iptables jq libatomic1 libstdc++6 lsof \
+  netavark nftables podman procps s3fs
 
 RUN pip install --no-cache-dir --upgrade "pip>=26.2.2" "certifi>=2026.10.19"
 
@@ -80,7 +81,8 @@ COPY --from=node /opt/node/ /usr/local/
 
 # /lib is a symlink on Debian, so each library lands under its resolved directory, as its soname link and the file
 # that link resolves to. libc comes from the final base. iptables loads its xtables extensions at run time, so ldd
-# can't find them, and update-alternatives, not the package, makes iptables itself.
+# can't find them, and update-alternatives, not the package, makes iptables itself. Podman's packages come whole,
+# but only under /usr and /etc, and without docs or systemd units.
 RUN set -eu \
   && mkdir /rootfs \
   && cp -a --parents \
@@ -96,6 +98,12 @@ RUN set -eu \
     /rootfs \
   && dpkg -L bindfs fuse3 iptables procps s3fs | grep -E '^/usr/s?bin/|/xtables/' | xargs cp -a --parents -t /rootfs \
   && dpkg -L libmagic-mgc | grep 'magic\.mgc$' | xargs cp -a --parents -t /rootfs \
+  && for p in aardvark-dns catatonit conmon crun golang-github-containers-common golang-github-containers-image \
+      netavark nftables podman; do dpkg -L "$p"; done \
+    | grep -E '^/(usr|etc)/' \
+    | grep -vE '^/usr/share/(doc|man|lintian|bash-completion|fish|zsh)/|/systemd/' \
+    | while read -r f; do if [ -f "$f" ] || [ -L "$f" ]; then echo "$f"; fi; done \
+    | xargs cp -a --parents -t /rootfs \
   && find /usr/share/doc -name copyright -exec cp -a --parents {} /rootfs \; \
   && find /rootfs -type f -perm /111 -o -type f -name '*.so*' \
     | xargs ldd 2>/dev/null \
@@ -132,7 +140,11 @@ COPY --from=docker /usr/local/libexec/docker/cli-plugins/ /usr/local/libexec/doc
 
 COPY common/motd common/shrc /etc/
 
-COPY --chmod=755 common/dockerd /usr/local/bin/dockerd
+COPY common/containers/ /etc/containers/
+
+COPY --chmod=755 common/dockerd common/podman /usr/local/bin/
+
+COPY --chmod=755 common/delegate-cgroups /usr/local/libexec/sandbox/delegate-cgroups
 
 # busybox fills in only the tools nothing on PATH provides. Its own --install would put some in /usr/sbin, ahead of
 # the real ones in /usr/bin.
@@ -145,6 +157,7 @@ RUN ! ldconfig 2>&1 | grep . \
     -e "s|@PYTHON@|$(python3 -c 'import platform; print(platform.python_version())')|" \
     -e "s|@NODE@|$(node --version | cut -c2-)|" \
     -e "s|@DOCKER@|$(docker --version | cut -d' ' -f3 | tr -d ,)|" \
+    -e "s|@PODMAN@|$(podman --version | cut -d' ' -f3)|" \
     -e "s|@OS@|Debian $(cat /etc/debian_version)|" \
     -e "s|@ARCH@|$(dpkg --print-architecture)|" \
     -e "s|@INSTALL@|apt-get install|" \
@@ -193,6 +206,14 @@ RUN python3 --version \
   && docker-init --version \
   && docker buildx version \
   && docker compose version \
+  && podman --version \
+  && test "$(readlink -f "$(command -v podman)")" = /usr/local/bin/podman \
+  && test "$(head -c 2 /usr/local/bin/podman)" = "#!" \
+  && test -x /usr/bin/podman \
+  && crun --version \
+  && conmon --version \
+  && nft --version \
+  && test -f /etc/containers/containers.conf.d/50-tunneld.conf \
   && ! grep -qE '@[A-Z]+@|\{[A-Z]\}' /etc/motd \
   && ! bash -i -c true 2>/dev/null | grep -q "$(printf '\033')" \
   && test -z "$(ENV=/etc/shrc sh -c true)" \
@@ -212,7 +233,7 @@ FROM scratch
 # /usr/local/share/doc/node/LICENSE, /usr/local/lib/python3.15/LICENSE.txt, each package under node_modules
 # and site-packages, and /usr/share/common-licenses/Apache-2.0 for Docker's binaries.
 LABEL org.opencontainers.image.title="tunneld-it/sandbox-images/sandbox:debian" \
-  org.opencontainers.image.description="Python, Node, Docker, git, curl, jq, procps, iproute2, iptables, lsof, file, busybox, s3fs and bindfs for a rowdy sandbox, prebuilt by tunneld-it/sandbox-images" \
+  org.opencontainers.image.description="Python, Node, Docker, Podman, git, curl, jq, procps, iproute2, iptables, nftables, lsof, file, busybox, s3fs and bindfs for a rowdy sandbox, prebuilt by tunneld-it/sandbox-images" \
   org.opencontainers.image.url="https://tunneld.it" \
   org.opencontainers.image.source="https://github.com/tunneld-it/sandbox-images" \
   org.opencontainers.image.vendor="tunneld.it" \
