@@ -12,7 +12,7 @@ once both platforms are in. It runs daily, on every push to `main`, and on deman
 
 | Image | Dockerfile |
 | --- | --- |
-| `ghcr.io/tunneld-it/sandbox-images/sandbox` | [`sandbox/`](sandbox), a copy of `scaffoldly/sandbox` from rowdy, built reproducibly |
+| `ghcr.io/tunneld-it/sandbox-images/sandbox` | [`sandbox/`](sandbox), started from rowdy's `scaffoldly/sandbox`: Python, Node, Docker and common tools on Debian, built reproducibly |
 
 To add an image, add `<name>/Dockerfile` and put `<name>` in the workflow's
 `matrix.name`. The build has to be reproducible: every memory cell of a

@@ -1,0 +1,15 @@
+# Interactive shells only, so a command's output never carries the MOTD. MOTD_SHOWN keeps a nested shell from
+# printing it again. Colors only on a terminal that takes them, and never with NO_COLOR.
+case $- in
+  *i*)
+    if [ -z "${MOTD_SHOWN:-}" ] && [ -r /etc/motd ]; then
+      if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != dumb ]; then
+        cat /etc/motd
+      else
+        sed 's/\x1b\[[0-9;]*m//g' /etc/motd
+      fi
+      MOTD_SHOWN=1
+      export MOTD_SHOWN
+    fi
+    ;;
+esac
