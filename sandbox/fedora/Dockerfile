@@ -64,10 +64,16 @@ ENV LANG=C.UTF-8
 ENV NODE_OPTIONS=--use-openssl-ca
 
 # dnf's caches, logs and transaction history differ from build to build, so they go; the rpm database stays, so
-# dnf install still works.
+# dnf install still works. Fedora 44's python3 is 3.14, so python3 and python are its python3.15, with pip from
+# ensurepip and upgraded as on Debian.
 RUN dnf -y install --setopt=install_weak_deps=False --setopt=tsflags=nodocs \
     bindfs busybox file fuse3 git-core iproute iptables-nft jq libatomic libstdc++ lsof nftables podman procps-ng \
-    python-unversioned-command python3 python3-pip s3fs-fuse util-linux \
+    python3.15 s3fs-fuse util-linux \
+  && python3.15 -m ensurepip --default-pip \
+  && python3.15 -m pip install --no-cache-dir --root-user-action=ignore --upgrade "pip>=26.2.2" "certifi>=2026.10.19" \
+  && ln -s /usr/bin/python3.15 /usr/local/bin/python3 \
+  && ln -s /usr/bin/python3.15 /usr/local/bin/python \
+  && rm -rf /root/.cache \
   && dnf clean all \
   && rm -rf /var/cache/dnf /var/cache/libdnf5 /var/lib/dnf /var/log/dnf* /usr/lib/sysimage/libdnf5/transaction_history.sqlite*
 
@@ -118,8 +124,9 @@ RUN busybox="$(command -v busybox)" \
   && usermod -aG docker python
 
 # smoke tests
-RUN python3 --version \
-  && python --version \
+RUN python3 --version | grep -q '^Python 3\.15\.' \
+  && python --version | grep -q '^Python 3\.15\.' \
+  && pip --version | grep -q 'python 3\.15' \
   && pip --version \
   && node --version \
   && npm --version \
