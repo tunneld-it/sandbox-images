@@ -1,6 +1,6 @@
 name: Prebuild
 
-# MicroVM images prebuilt from <name>/Dockerfile into tunneld.it's
+# MicroVM images prebuilt from sandbox/<os>/Dockerfile into tunneld.it's
 # account, so a sandbox can start from one instead of building its own
 # (scaffoldly/rowdy#249). Each cell is rowdy's `--build`; a cell whose image is
 # already built reuses it.
@@ -16,20 +16,21 @@ on:
 
 permissions:
   contents: read
-  # Each prebuild's image, ghcr.io/tunneld-it/sandbox-images/<name>.
+  # ghcr.io/tunneld-it/sandbox-images/sandbox, tagged :<os>, and :latest for
+  # debian.
   packages: write
   # github@tunneld.it, the tunneld.it root's role in tunneld-it/infra.
   id-token: write
 
 jobs:
   build:
-    name: build (${{ matrix.name }}, ${{ matrix.platform }}, ${{ matrix.memory }})
+    name: build (sandbox:${{ matrix.os }}, ${{ matrix.platform }}, ${{ matrix.memory }})
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        # A directory at the root, lowercase, as a ghcr.io name has to be.
-        name: [sandbox]
+        # A directory under sandbox/, and the image's tag.
+        os: [debian, fedora]
         platform: [linux/amd64, linux/arm64]
         # A VM is sized by its image, so each size is an image of its own.
         memory: [512, 1024, 2048]
@@ -40,7 +41,7 @@ jobs:
           - platform: linux/arm64
             runner: ubuntu-24.04-arm
     concurrency:
-      group: prebuild-${{ matrix.name }}-${{ matrix.platform }}-${{ matrix.memory }}
+      group: prebuild-sandbox-${{ matrix.os }}-${{ matrix.platform }}-${{ matrix.memory }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
@@ -54,19 +55,20 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # The platform's image, pushed by digest alone to
-      # ghcr.io/tunneld-it/sandbox-images/<name>: timestamps are pinned and
-      # there's no provenance, so the same inputs give the same digest.
+      # ghcr.io/tunneld-it/sandbox-images/sandbox: timestamps are pinned and
+      # there's no provenance, so the same inputs give the same digest. The
+      # context is sandbox/, for the files every OS shares in sandbox/common.
       - name: Build
         id: build
         uses: docker/build-push-action@v7
         with:
-          context: ${{ matrix.name }}
-          file: ${{ matrix.name }}/Dockerfile
+          context: sandbox
+          file: sandbox/${{ matrix.os }}/Dockerfile
           platforms: ${{ matrix.platform }}
           pull: true
-          cache-from: type=gha,scope=${{ matrix.name }}-${{ runner.arch }}
-          cache-to: type=gha,scope=${{ matrix.name }}-${{ runner.arch }},mode=max
-          outputs: type=image,name=ghcr.io/${{ github.repository }}/${{ matrix.name }},push-by-digest=true,name-canonical=true,push=true,rewrite-timestamp=true
+          cache-from: type=gha,scope=sandbox-${{ matrix.os }}-${{ runner.arch }}
+          cache-to: type=gha,scope=sandbox-${{ matrix.os }}-${{ runner.arch }},mode=max
+          outputs: type=image,name=ghcr.io/${{ github.repository }}/sandbox,push-by-digest=true,name-canonical=true,push=true,rewrite-timestamp=true
           provenance: false
           build-args: SOURCE_DATE_EPOCH=0
 
@@ -79,18 +81,18 @@ jobs:
         with:
           cloud: aws
           compute: microvm
-          image: ghcr.io/${{ github.repository }}/${{ matrix.name }}@${{ steps.build.outputs.digest }}
-          name: ${{ matrix.name }}
+          image: ghcr.io/${{ github.repository }}/sandbox@${{ steps.build.outputs.digest }}
+          name: sandbox-${{ matrix.os }}
           memory: ${{ matrix.memory }}
           layers-from: ghcr.io/tunneld-it/tunneld:latest
         env:
           ROWDY_BUILD: true
-          ROWDY_DOCKERFILE: ${{ matrix.name }}/Dockerfile
+          ROWDY_DOCKERFILE: sandbox/${{ matrix.os }}/Dockerfile
           AWS_ROLE_ARN: arn:aws:iam::285263461359:role/github@tunneld.it
 
       - name: Summary
         env:
-          NAME: ${{ matrix.name }}
+          NAME: sandbox:${{ matrix.os }}
           PLATFORM: ${{ matrix.platform }}
           MEMORY: ${{ matrix.memory }}
           STATUS: ${{ steps.rowdy.outputs.status }}
@@ -115,54 +117,81 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: digest-${{ matrix.name }}-${{ runner.arch }}-${{ matrix.memory }}
+          name: digest-${{ matrix.os }}-${{ runner.arch }}-${{ matrix.memory }}
           path: digest/digest
           retention-days: 1
 
-  # Each cell pushed its platform's image by digest alone, so :latest is made
-  # here: one index per prebuild, with one digest per platform. Cells of one
-  # Dockerfile and platform push the identical digest whatever their memory.
+  # Each cell pushed its platform's image by digest alone, so the tags are made
+  # here: one index per OS, with one digest per platform. Cells of one OS and
+  # platform push the identical digest whatever their memory.
   combine:
+    name: combine (sandbox:${{ matrix.os }})
     needs: build
-    # A prebuild whose cells all passed still gets its tag when another's failed.
+    # An OS whose cells all passed still gets its tags when another's failed.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [debian, fedora]
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: digest-*
+          pattern: digest-${{ matrix.os }}-*
           path: digests
 
+      - name: Digests
+        id: digests
+        env:
+          OS: ${{ matrix.os }}
+          IMAGE: ghcr.io/${{ github.repository }}/sandbox
+        run: |
+          set -euo pipefail
+          refs=()
+          for arch in X64 ARM64; do
+            digests=$(cat digests/digest-"$OS"-"$arch"-*/digest 2>/dev/null | sort -u || true)
+            if [ -z "$digests" ]; then
+              echo "::warning title=Prebuild::sandbox:$OS has no $arch image this run, so its tags are left as they were."
+              exit 0
+            fi
+            if [ "$(echo "$digests" | wc -l)" -ne 1 ]; then
+              echo "::error title=Prebuild::sandbox:$OS's $arch cells pushed different digests, so its build isn't reproducible and its tags are left as they were: ${digests//$'\n'/ }"
+              exit 1
+            fi
+            refs+=("$IMAGE@$digests")
+          done
+          echo "refs=${refs[*]}" >> "$GITHUB_OUTPUT"
+
+      # Each tag's enable decides which OS gets it.
+      - name: Tags
+        id: meta
+        if: steps.digests.outputs.refs != ''
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}/sandbox
+          tags: |
+            type=raw,value=${{ matrix.os }}
+            type=raw,value=latest,enable=${{ matrix.os == 'debian' }}
+
       - uses: docker/setup-buildx-action@v4
+        if: steps.digests.outputs.refs != ''
 
       - uses: docker/login-action@v4
+        if: steps.digests.outputs.refs != ''
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Tag latest
+      - name: Tag
+        if: steps.digests.outputs.refs != ''
         env:
-          REPOSITORY: ${{ github.repository }}
+          REFS: ${{ steps.digests.outputs.refs }}
         run: |
           set -euo pipefail
-          failed=0
-          for name in $(find digests -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sed -E 's/^digest-(.+)-(X64|ARM64)-[0-9]+$/\1/' | sort -u); do
-            refs=()
-            for arch in X64 ARM64; do
-              digests=$(cat digests/digest-"$name"-"$arch"-*/digest 2>/dev/null | sort -u || true)
-              if [ -z "$digests" ]; then
-                echo "::warning title=Prebuild::$name has no $arch image this run, so its :latest is left as it was."
-                continue 2
-              fi
-              if [ "$(echo "$digests" | wc -l)" -ne 1 ]; then
-                echo "::error title=Prebuild::$name's $arch cells pushed different digests, so its build isn't reproducible and its :latest is left as it was: ${digests//$'\n'/ }"
-                failed=1
-                continue 2
-              fi
-              refs+=("ghcr.io/$REPOSITORY/$name@$digests")
-            done
-            docker buildx imagetools create -t "ghcr.io/$REPOSITORY/$name:latest" "${refs[@]}"
-            echo "- \`ghcr.io/$REPOSITORY/$name:latest\`: ${refs[*]}" >> "$GITHUB_STEP_SUMMARY"
-          done
-          exit "$failed"
+          read -ra refs <<< "$REFS"
+          mapfile -t tags < <(jq -r '.tags[]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          args=()
+          for tag in "${tags[@]}"; do args+=(-t "$tag"); done
+          docker buildx imagetools create "${args[@]}" "${refs[@]}"
+          echo "- ${tags[*]}: ${refs[*]}" >> "$GITHUB_STEP_SUMMARY"

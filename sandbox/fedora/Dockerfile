@@ -1,28 +1,20 @@
-# scaffoldly/sandbox, rowdy's default sandbox image, from the sandbox branch of
-# scaffoldly/rowdy at 6da313a, with its org.opencontainers.image labels
-# naming this repository, and SOURCE_DATE_EPOCH, ldconfig's aux-cache and the
-# smoke tests' Node compile cache handled so that every build gives one digest.
-# Copyright 2023 FoundryLabs, Inc. Apache-2.0: see LICENSE.e2b. Started from templates/base/e2b.Dockerfile of e2b-dev/E2B
-# at 73a784dcb5159a7a3e5449e50c45b5a05dda5c9e.
+# The tunneld.it sandbox on Fedora: the same tools, users, PATH, MOTD and Docker as sandbox/debian, with everything
+# but Node and Docker from Fedora's packages.
 # Copyright (c) 2015 Joyent, Inc. MIT: see LICENSE.docker-node. The node stage comes from nodejs/docker-node at
 # 4730c96eda1aefbf7b952fd725d6b37e9e531a8c.
-# Modifications copyright 2026 Scaffoldly.
-# Modified: rebuilt on debian-slim from only the files Python, Node, git, curl, jq, procps, iproute2, lsof, file,
-# busybox, s3fs, bindfs and iptables need, plus Docker's static binaries, so without compilers, -dev
-# libraries, gh, Yarn or Node's headers; Python, Node and the Node release keys are bumped; ca-certificates, the pip and certifi upgrade,
-# and NODE_OPTIONS come from e2bdev/base's image history. Its removal of the emSign ECC G3 and Comodo AAA roots is
-# left out, as trixie's ca-certificates no longer ships them.
 
-# From https://github.com/nodejs/docker-node/blob/4730c96eda1aefbf7b952fd725d6b37e9e531a8c/26/trixie/Dockerfile
-FROM debian:trixie-slim AS node
+# From https://github.com/nodejs/docker-node/blob/4730c96eda1aefbf7b952fd725d6b37e9e531a8c/26/trixie/Dockerfile, on
+# Fedora: dnf for its packages, and BuildKit's TARGETARCH for the architecture.
+FROM fedora:45 AS node
+
+ARG TARGETARCH
 
 ENV NODE_VERSION=26.13.0
 
-RUN DEBIAN_FRONTEND=noninteractive apt-get update && apt-get install -y --no-install-recommends \
-  ca-certificates curl dirmngr gnupg xz-utils
+RUN dnf -y install --setopt=install_weak_deps=False gnupg2 xz
 
-RUN ARCH= && dpkgArch="$(dpkg --print-architecture)" \
-  && case "${dpkgArch##*-}" in \
+RUN ARCH= \
+  && case "$TARGETARCH" in \
     amd64) ARCH='x64';; \
     arm64) ARCH='arm64';; \
     *) echo "unsupported architecture"; exit 1 ;; \
@@ -60,93 +52,56 @@ RUN ARCH= && dpkgArch="$(dpkg --print-architecture)" \
 # Docker Engine, its CLI, buildx and compose, all statically linked. dockerd runs containerd itself.
 FROM docker:29.10.1-dind AS docker
 
-# Python, Node, git, curl, jq, procps, iproute2, lsof, file, busybox, s3fs, bindfs and iptables, each with only the
-# shared libraries it links, in a tree for the final image.
-FROM python:3.15.2-slim AS rootfs
-
-# The final image is assembled by COPY, so its SBOM needs this stage scanned too.
-ARG BUILDKIT_SBOM_SCAN_STAGE=true
-
-# With it set, pip compiles .pyc files hash-based rather than stamped with the
-# install time, so two builds of the same inputs give the same digest.
-ARG SOURCE_DATE_EPOCH
-
-RUN DEBIAN_FRONTEND=noninteractive apt-get update && apt-get install -y --no-install-recommends \
-  bindfs busybox ca-certificates curl file git iproute2 iptables jq libatomic1 libstdc++6 lsof procps s3fs
-
-RUN pip install --no-cache-dir --upgrade "pip>=26.2.2" "certifi>=2026.10.19"
-
-COPY --from=node /opt/node/ /usr/local/
-
-# /lib is a symlink on Debian, so each library lands under its resolved directory, as its soname link and the file
-# that link resolves to. libc comes from the final base. iptables loads its xtables extensions at run time, so ldd
-# can't find them, and update-alternatives, not the package, makes iptables itself.
-RUN set -eu \
-  && mkdir /rootfs \
-  && cp -a --parents \
-    /etc/ca-certificates.conf /etc/ssl \
-    /etc/fuse.conf /etc/magic /etc/magic.mime /etc/mime.types /etc/protocols /etc/services /etc/ethertypes \
-    /etc/alternatives/*tables* /usr/sbin/*tables /usr/sbin/*tables-restore /usr/sbin/*tables-save \
-    /usr/bin/busybox /usr/bin/curl /usr/bin/file /usr/bin/git /usr/bin/ip /usr/bin/jq /usr/bin/lsof /usr/bin/ss \
-    /usr/lib/git-core /usr/lib/ssl /usr/share/ca-certificates /usr/share/git-core /usr/share/iproute2 \
-    /usr/local/bin/node /usr/local/bin/nodejs /usr/local/bin/npm /usr/local/bin/npx \
-    /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/python /usr/local/bin/python3 /usr/local/bin/python3.15 \
-    /usr/local/lib/libpython3.15.so.1.0 /usr/local/lib/libpython3.so \
-    /usr/local/lib/node_modules/npm /usr/local/lib/python3.15 /usr/local/share/doc/node \
-    /rootfs \
-  && dpkg -L bindfs fuse3 iptables procps s3fs | grep -E '^/usr/s?bin/|/xtables/' | xargs cp -a --parents -t /rootfs \
-  && dpkg -L libmagic-mgc | grep 'magic\.mgc$' | xargs cp -a --parents -t /rootfs \
-  && find /usr/share/doc -name copyright -exec cp -a --parents {} /rootfs \; \
-  && find /rootfs -type f -perm /111 -o -type f -name '*.so*' \
-    | xargs ldd 2>/dev/null \
-    | awk '$2 == "=>" && $3 ~ /^\// { print $3 }' \
-    | sort -u \
-    | grep -vE '/lib(c|m|dl|pthread|rt|util|resolv|nsl|nss_[a-z]+)\.so' \
-    | while read -r lib; do \
-        echo "$(readlink -f "$(dirname "$lib")")/$(basename "$lib")"; \
-        readlink -f "$lib"; \
-      done \
-    | sort -u \
-    | xargs cp -a --parents -t /rootfs
-
-FROM debian:trixie-slim AS assembled
+FROM fedora:45 AS assembled
 
 # With it set, useradd stamps /etc/shadow with it rather than the build's date.
 ARG SOURCE_DATE_EPOCH
+
+ARG TARGETARCH
 
 ENV LANG=C.UTF-8
 
 ENV NODE_OPTIONS=--use-openssl-ca
 
-COPY --from=rootfs /rootfs/ /
+# dnf's caches, logs and transaction history differ from build to build, so they go; the rpm database stays, so
+# dnf install still works.
+RUN dnf -y install --setopt=install_weak_deps=False --setopt=tsflags=nodocs \
+    bindfs busybox file fuse3 git-core iproute iptables-nft jq libatomic libstdc++ lsof procps-ng \
+    python-unversioned-command python3 python3-pip s3fs-fuse util-linux \
+  && dnf clean all \
+  && rm -rf /var/cache/dnf /var/cache/libdnf5 /var/lib/dnf /var/log/dnf* /usr/lib/sysimage/libdnf5/transaction_history.sqlite*
+
+COPY --from=node /opt/node/ /usr/local/
 
 COPY --from=docker \
   /usr/local/bin/containerd-shim-runc-v2 /usr/local/bin/docker /usr/local/bin/docker-init /usr/local/bin/docker-proxy \
-  /usr/local/bin/dockerd /usr/local/bin/runc \
+  /usr/local/bin/runc \
   /usr/local/bin/
+
+# Off PATH: common/dockerd, as dockerd, runs it.
+COPY --from=docker /usr/local/bin/dockerd /usr/local/libexec/docker/dockerd
 
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/ /usr/local/libexec/docker/cli-plugins/
 
-COPY motd shrc /etc/
+COPY common/motd common/shrc /etc/
 
-COPY --chmod=755 dockerd /usr/local/sbin/dockerd
+COPY --chmod=755 common/dockerd /usr/local/bin/dockerd
 
-# busybox fills in only the tools nothing on PATH provides. Its own --install would put some in /usr/sbin, ahead of
-# the real ones in /usr/bin.
-RUN ! ldconfig 2>&1 | grep . \
-  && rm -f /var/cache/ldconfig/aux-cache \
-  && for tool in $(busybox --list); do command -v "$tool" >/dev/null || ln -s busybox "/usr/bin/$tool"; done \
+# busybox fills in only the tools nothing on PATH provides.
+RUN busybox="$(command -v busybox)" \
+  && for tool in $(busybox --list); do command -v "$tool" >/dev/null || ln -s "$busybox" "/usr/bin/$tool"; done \
   && echo 'export NODE_OPTIONS="--use-openssl-ca${NODE_OPTIONS:+ $NODE_OPTIONS}"' > /etc/profile.d/node-ca.sh \
   && esc="$(printf '\033')" \
   && sed -i \
     -e "s|@PYTHON@|$(python3 -c 'import platform; print(platform.python_version())')|" \
     -e "s|@NODE@|$(node --version | cut -c2-)|" \
     -e "s|@DOCKER@|$(docker --version | cut -d' ' -f3 | tr -d ,)|" \
-    -e "s|@DEBIAN@|$(cat /etc/debian_version)|" \
-    -e "s|@ARCH@|$(dpkg --print-architecture)|" \
+    -e "s|@OS@|Fedora $(. /etc/os-release && echo "$VERSION_ID")|" \
+    -e "s|@ARCH@|$TARGETARCH|" \
+    -e "s|@INSTALL@|dnf install|" \
     -e "s|{B}|$esc[1m|g" -e "s|{D}|$esc[2m|g" -e "s|{C}|$esc[36m|g" -e "s|{G}|$esc[32m|g" -e "s|{R}|$esc[0m|g" \
     /etc/motd \
-  && printf '\n. /etc/shrc\n' >> /etc/bash.bashrc \
+  && printf '\n. /etc/shrc\n' >> /etc/bashrc \
   && for user in node python; do \
     groupadd -r "$user" \
     && useradd -r -g "$user" -s /bin/bash -m "$user" \
@@ -159,6 +114,7 @@ RUN ! ldconfig 2>&1 | grep . \
 
 # smoke tests
 RUN python3 --version \
+  && python --version \
   && pip --version \
   && node --version \
   && npm --version \
@@ -181,7 +137,8 @@ RUN python3 --version \
   && iptables --version | grep -q nf_tables \
   && ip6tables --version \
   && docker --version \
-  && test "$(command -v dockerd)" = /usr/local/sbin/dockerd \
+  && test "$(readlink -f "$(command -v dockerd)")" = /usr/local/bin/dockerd \
+  && test "$(head -c 2 /usr/local/bin/dockerd)" = "#!" \
   && dockerd --version \
   && runc --version \
   && containerd-shim-runc-v2 -v \
@@ -198,16 +155,16 @@ RUN python3 --version \
   && test -z "$(MOTD_SHOWN=1 bash -i -c true 2>/dev/null)" \
   && su node -c 'ls /home/python/.local/bin' \
   && su python -c 'ls /home/node/.local/bin' \
-  && rm -rf /tmp/node-compile-cache
+  && rm -rf /tmp/node-compile-cache /var/cache/ldconfig/aux-cache /var/lib/lastlog/lastlog2.db
 
 # A single layer. Environment and labels don't carry over from a COPY.
 FROM scratch
 
-# revision, version and created are the build's to set. Full license texts: /usr/share/doc/*/copyright,
-# /usr/local/share/doc/node/LICENSE, /usr/local/lib/python3.15/LICENSE.txt, each package under node_modules
-# and site-packages, and /usr/share/common-licenses/Apache-2.0 for Docker's binaries.
-LABEL org.opencontainers.image.title="tunneld-it/sandbox-images/sandbox" \
-  org.opencontainers.image.description="Python, Node, Docker, git, curl, jq, procps, iproute2, iptables, lsof, file, busybox, s3fs and bindfs for a rowdy sandbox, prebuilt by tunneld-it/sandbox-images" \
+# revision, version and created are the build's to set. Full license texts: /usr/share/licenses/*,
+# /usr/local/share/doc/node/LICENSE, each package under node_modules, and /usr/share/licenses for Docker's
+# Apache-2.0.
+LABEL org.opencontainers.image.title="tunneld-it/sandbox-images/sandbox:fedora" \
+  org.opencontainers.image.description="Python, Node, Docker, git, curl, jq, procps, iproute, iptables, lsof, file, busybox, s3fs and bindfs on Fedora for a rowdy sandbox, prebuilt by tunneld-it/sandbox-images" \
   org.opencontainers.image.url="https://tunneld.it" \
   org.opencontainers.image.source="https://github.com/tunneld-it/sandbox-images" \
   org.opencontainers.image.vendor="tunneld.it" \
@@ -220,8 +177,6 @@ ENV PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbi
 ENV LANG=C.UTF-8
 
 ENV NODE_OPTIONS=--use-openssl-ca
-
-ENV DEBIAN_FRONTEND=noninteractive
 
 # Read by interactive sh for the MOTD.
 ENV ENV=/etc/shrc
