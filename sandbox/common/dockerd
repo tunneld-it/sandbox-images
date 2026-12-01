@@ -1,11 +1,11 @@
 #!/bin/sh
-# Ahead of /usr/local/bin/dockerd on PATH. With cgroup v2, containers only get memory, cpu and pids limits once the
+# dockerd on PATH; the real one is off it, in /usr/local/libexec/docker. With cgroup v2, containers only get memory, cpu and pids limits once the
 # root cgroup hands its controllers down, and it can't while it holds processes, so those move to /init first. The
 # cgroup and mount steps are from docker-library/docker's dind script (Apache-2.0).
 set -e
 
 case "${1:-}" in
-  -v | --version | -h | --help) exec /usr/local/bin/dockerd "$@" ;;
+  -v | --version | -h | --help) exec /usr/local/libexec/docker/dockerd "$@" ;;
 esac
 
 cg=/sys/fs/cgroup
@@ -28,4 +28,4 @@ fi
 
 mount --make-rshared / 2>/dev/null || :
 
-exec /usr/local/bin/dockerd "$@"
+exec /usr/local/libexec/docker/dockerd "$@"

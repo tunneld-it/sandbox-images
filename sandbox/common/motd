@@ -1,10 +1,10 @@
 
   {C}▌{R} {B}tunneld.it sandbox{R}
   {C}▌{R} {D}Python @PYTHON@ · Node @NODE@ · Docker @DOCKER@{R}
-  {C}▌{R} {D}Debian @DEBIAN@ · @ARCH@{R}
+  {C}▌{R} {D}@OS@ · @ARCH@{R}
 
   {C}{B}Tools{R}    git  curl  jq  iptables  s3fs  bindfs  lsof  busybox
-           {D}anything else:{R} {G}apt-get install <package>{R}
+           {D}anything else:{R} {G}@INSTALL@ <package>{R}
 
   {C}{B}Docker{R}   {G}dockerd >/var/log/dockerd.log 2>&1 &{R}
   {C}{B}PATH{R}     ~/.local/bin {D}for pip --user, pipx and uv tools{R}
