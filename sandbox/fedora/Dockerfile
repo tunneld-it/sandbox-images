@@ -97,6 +97,8 @@ COPY --chmod=755 common/dockerd common/podman /usr/local/bin/
 
 COPY --chmod=755 common/delegate-cgroups /usr/local/libexec/sandbox/delegate-cgroups
 
+COPY --chmod=755 common/entrypoint.sh /entrypoint.sh
+
 # busybox fills in only the tools nothing on PATH provides.
 RUN busybox="$(command -v busybox)" \
   && for tool in $(busybox --list); do command -v "$tool" >/dev/null || ln -s "$busybox" "/usr/bin/$tool"; done \
@@ -205,5 +207,7 @@ COPY --from=assembled / /
 
 # Experiment: whether running dockerd at build time makes its first run in a new sandbox faster.
 RUN /usr/local/libexec/docker/dockerd --help >/dev/null
+
+ENTRYPOINT ["/entrypoint.sh"]
 
 CMD ["/bin/bash"]
