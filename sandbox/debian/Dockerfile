@@ -254,4 +254,7 @@ ENV ENV=/etc/shrc
 
 COPY --from=assembled / /
 
+# Experiment: whether running dockerd at build time makes its first run in a new sandbox faster.
+RUN /usr/local/libexec/docker/dockerd --help >/dev/null
+
 CMD ["/bin/bash"]
