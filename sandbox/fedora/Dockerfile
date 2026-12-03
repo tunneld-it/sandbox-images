@@ -1,5 +1,5 @@
-# The tunneld.it sandbox on Fedora: the same tools, users, PATH, MOTD, Docker and Podman as sandbox/debian, with
-# everything but Node and Docker from Fedora's packages.
+# The tunneld.it sandbox: Fedora with Python, Node, Docker, Podman and common tools, everything but Node and Docker
+# from Fedora's packages.
 # Copyright (c) 2015 Joyent, Inc. MIT: see LICENSE.docker-node. The node stage comes from nodejs/docker-node at
 # 4730c96eda1aefbf7b952fd725d6b37e9e531a8c.
 
@@ -90,8 +90,6 @@ COPY common/containers/ /etc/containers/
 COPY --chmod=755 common/dockerd common/podman /usr/local/bin/
 
 COPY --chmod=755 common/delegate-cgroups /usr/local/libexec/sandbox/delegate-cgroups
-
-COPY --chmod=755 common/entrypoint.sh /entrypoint.sh
 
 # busybox fills in only the tools nothing on PATH provides.
 RUN busybox="$(command -v busybox)" \
@@ -198,10 +196,5 @@ ENV NODE_OPTIONS=--use-openssl-ca
 ENV ENV=/etc/shrc
 
 COPY --from=assembled / /
-
-# Experiment: whether running dockerd at build time makes its first run in a new sandbox faster.
-RUN /usr/local/libexec/docker/dockerd --help >/dev/null
-
-ENTRYPOINT ["/entrypoint.sh"]
 
 CMD ["/bin/bash"]

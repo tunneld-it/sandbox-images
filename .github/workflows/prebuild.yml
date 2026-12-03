@@ -30,7 +30,7 @@ jobs:
       # tunneld.it's account allows only so many microVM image builds at once.
       max-parallel: 6
       matrix:
-        # A directory under sandbox/, and the image's tag. sandbox/debian is kept but not built.
+        # A directory under sandbox/, and the image's tag.
         os: [fedora]
         platform: [linux/amd64, linux/arm64]
         # A VM is sized by its image, so each size is an image of its own.

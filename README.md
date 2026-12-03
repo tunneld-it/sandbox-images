@@ -17,11 +17,10 @@ demand.
 | Image | Dockerfile |
 | --- | --- |
 | `ghcr.io/tunneld-it/sandbox-images/sandbox:fedora` | [`sandbox/fedora/`](sandbox/fedora): Fedora 45 with Python, Node, Docker, Podman and common tools |
-| not built | [`sandbox/debian/`](sandbox/debian), started from rowdy's `scaffoldly/sandbox`: the same on Debian 13, kept for when it's back in `matrix.os` |
 
-Each has root, `node` and `python` users (the last two in a `docker` group),
-each user's `~/.local/bin` on `PATH`, a MOTD in interactive shells, Docker, whose
-daemon a command starts with `dockerd`, and Podman, from its distro.
+It has root, `node` and `python` users (the last two in a `docker` group), each
+user's `~/.local/bin` on `PATH`, a MOTD in interactive shells, Docker, whose
+daemon a command starts with `dockerd`, and Podman.
 
 To add an OS, add `sandbox/<os>/Dockerfile` and put `<os>` in the workflow's
 `matrix.os`. The build has to be reproducible: every memory cell of a platform
