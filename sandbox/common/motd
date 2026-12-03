@@ -8,5 +8,5 @@
 
   {C}{B}Docker{R}   {G}dockerd >/var/log/dockerd.log 2>&1 &{R}
   {C}{B}PATH{R}     ~/.local/bin {D}for pip --user, pipx and uv tools{R}
-  {C}{B}Users{R}    root  node  python {D}· node and python are in docker{R}
+  {C}{B}Users{R}    root  node  python  docker {D}· node and python are in the docker group{R}
 

@@ -18,9 +18,10 @@ demand.
 | --- | --- |
 | `ghcr.io/tunneld-it/sandbox-images/sandbox:fedora` | [`sandbox/fedora/`](sandbox/fedora): Fedora 45 with Python, Node, Docker, Podman and common tools |
 
-It has root, `node` and `python` users (the last two in a `docker` group), each
+It has root, `node`, `python` and `docker` users (`node` and `python` in the `docker` group), each
 user's `~/.local/bin` on `PATH`, a MOTD in interactive shells, Docker, whose
-daemon a command starts with `dockerd`, and Podman.
+daemon a command starts with `dockerd`, and Podman, whose containers get a bridge
+network with outbound access and can be checkpointed and restored with CRIU.
 
 To add an OS, add `sandbox/<os>/Dockerfile` and put `<os>` in the workflow's
 `matrix.os`. The build has to be reproducible: every memory cell of a platform

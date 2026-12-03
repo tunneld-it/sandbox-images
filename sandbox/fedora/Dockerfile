@@ -64,10 +64,15 @@ ENV LANG=C.UTF-8
 ENV NODE_OPTIONS=--use-openssl-ca
 
 # dnf's caches, logs and transaction history differ from build to build, so they go; the rpm database stays, so
-# dnf install still works.
+# dnf install still works. iptables stays nf_tables, which Docker's networking was tested with on the microVM;
+# iptables-legacy is there for scripts that call it by name. systemd's install writes a random /etc/machine-id; empty,
+# systemd makes one when it starts.
 RUN dnf -y install --setopt=install_weak_deps=False --setopt=tsflags=nodocs \
-    bindfs busybox file fuse3 git-core iproute iptables-nft jq libatomic libstdc++ lsof nftables podman procps-ng \
+    bindfs busybox criu criu-libs dbus-broker file fuse3 git-core iproute iptables iptables-legacy iptables-nft jq \
+    libatomic libstdc++ lsof nftables passt podman procps-ng systemd \
     python-unversioned-command python3 python3-pip s3fs-fuse util-linux \
+  && alternatives --set iptables /usr/bin/iptables-nft \
+  && : > /etc/machine-id \
   && dnf clean all \
   && rm -rf /var/cache/dnf /var/cache/libdnf5 /var/lib/dnf /var/log/dnf* /usr/lib/sysimage/libdnf5/transaction_history.sqlite*
 
@@ -87,11 +92,15 @@ COPY common/motd common/shrc /etc/
 
 COPY common/containers/ /etc/containers/
 
+# CRIU's default network lock is an inet-family nftables table, which the microVM kernel lacks.
+COPY common/criu/ /etc/criu/
+
 COPY --chmod=755 common/dockerd common/podman /usr/local/bin/
 
-COPY --chmod=755 common/delegate-cgroups /usr/local/libexec/sandbox/delegate-cgroups
+COPY --chmod=755 common/delegate-cgroups common/podman-network /usr/local/libexec/sandbox/
 
-# busybox fills in only the tools nothing on PATH provides.
+# busybox fills in only the tools nothing on PATH provides. newuidmap and newgidmap are setuid, as rootless podman
+# needs, because Fedora's file capabilities on them don't reach the image.
 RUN busybox="$(command -v busybox)" \
   && for tool in $(busybox --list); do command -v "$tool" >/dev/null || ln -s "$busybox" "/usr/bin/$tool"; done \
   && echo 'export NODE_OPTIONS="--use-openssl-ca${NODE_OPTIONS:+ $NODE_OPTIONS}"' > /etc/profile.d/node-ca.sh \
@@ -107,15 +116,16 @@ RUN busybox="$(command -v busybox)" \
     -e "s|{B}|$esc[1m|g" -e "s|{D}|$esc[2m|g" -e "s|{C}|$esc[36m|g" -e "s|{G}|$esc[32m|g" -e "s|{R}|$esc[0m|g" \
     /etc/motd \
   && printf '\n. /etc/shrc\n' >> /etc/bashrc \
-  && for user in node python; do \
-    groupadd -r "$user" \
-    && useradd -r -g "$user" -s /bin/bash -m "$user" \
+  && for entry in node:1000 python:1001 docker:1002; do \
+    user="${entry%:*}" id="${entry#*:}" \
+    && groupadd -g "$id" "$user" \
+    && useradd -u "$id" -g "$user" -s /bin/bash -m "$user" \
     && chmod 711 "/home/$user" \
     && install -d -o "$user" -g "$user" -m 755 "/home/$user/.local" "/home/$user/.local/bin"; \
   done \
-  && groupadd -r docker \
   && usermod -aG docker node \
-  && usermod -aG docker python
+  && usermod -aG docker python \
+  && chmod u+s /usr/bin/newuidmap /usr/bin/newgidmap
 
 # smoke tests
 RUN python3 --version | grep -q '^Python 3\.15\.' \
@@ -138,6 +148,8 @@ RUN python3 --version | grep -q '^Python 3\.15\.' \
   && bindfs --version \
   && fusermount3 --version \
   && test -u /usr/bin/fusermount3 \
+  && test "$(id -u node):$(id -g node):$(id -u python):$(id -g python):$(id -u docker):$(id -g docker)" = 1000:1000:1001:1001:1002:1002 \
+  && test ! -s /etc/machine-id \
   && id -nG node | grep -qw docker \
   && id -nG python | grep -qw docker \
   && iptables --version | grep -q nf_tables \
@@ -152,6 +164,17 @@ RUN python3 --version | grep -q '^Python 3\.15\.' \
   && docker buildx version \
   && docker compose version \
   && podman --version \
+  && criu --version \
+  && pasta --version \
+  && test -u /usr/bin/newuidmap \
+  && test -u /usr/bin/newgidmap \
+  && for user in node python docker; do grep -q "^$user:" /etc/subuid && grep -q "^$user:" /etc/subgid; done \
+  && systemctl --version \
+  && test -x /usr/bin/dbus-broker \
+  && test -e /usr/lib64/libcriu.so.2 \
+  && iptables-legacy --version \
+  && grep -qx 'network-lock iptables' /etc/criu/default.conf /etc/criu/crun.conf \
+  && test -x /usr/local/libexec/sandbox/podman-network \
   && test "$(readlink -f "$(command -v podman)")" = /usr/local/bin/podman \
   && test "$(head -c 2 /usr/local/bin/podman)" = "#!" \
   && test -x /usr/bin/podman \
@@ -184,9 +207,9 @@ LABEL org.opencontainers.image.title="tunneld-it/sandbox-images/sandbox:fedora" 
   org.opencontainers.image.vendor="tunneld.it" \
   org.opencontainers.image.licenses="PSF-2.0 AND MIT AND Artistic-2.0 AND MPL-2.0 AND GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-2-Clause AND lsof AND curl AND Apache-2.0"
 
-# Each user's ~/.local/bin, where pipx, uv and pip --user put tools. node's and python's come after the system
-# directories, so a tool installed as either can't shadow a system one when root runs it.
-ENV PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/node/.local/bin:/home/python/.local/bin
+# Each user's ~/.local/bin, where pipx, uv and pip --user put tools. node's, python's and docker's come after the
+# system directories, so a tool installed as one of them can't shadow a system one when root runs it.
+ENV PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/node/.local/bin:/home/python/.local/bin:/home/docker/.local/bin
 
 ENV LANG=C.UTF-8
 
