@@ -91,7 +91,7 @@ jobs:
           ROWDY_DOCKERFILE: sandbox/${{ matrix.os }}/Dockerfile
           # rowdy runs the image's CMD after --.
           ROWDY_ENTRYPOINT: /usr/local/bin/rowdy --
-          AWS_ROLE_ARN: arn:aws:iam::285263461359:role/github@tunneld.it
+          AWS_ROLE_ARN: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/github@tunneld.it
 
       - name: Summary
         env:
