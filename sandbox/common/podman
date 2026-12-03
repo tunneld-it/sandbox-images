@@ -1,7 +1,10 @@
 #!/bin/sh
-# podman on PATH, ahead of the real /usr/bin/podman, which runs once delegate-cgroups has.
+# podman on PATH, ahead of the real /usr/bin/podman, which runs once delegate-cgroups and podman-network have.
 case "${1:-}" in
   -v | --version | -h | --help | version | help) ;;
-  *) /usr/local/libexec/sandbox/delegate-cgroups ;;
+  *)
+    /usr/local/libexec/sandbox/delegate-cgroups
+    /usr/local/libexec/sandbox/podman-network
+    ;;
 esac
 exec /usr/bin/podman "$@"
