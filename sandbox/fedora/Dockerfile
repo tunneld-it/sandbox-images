@@ -218,6 +218,11 @@ ENV NODE_OPTIONS=--use-openssl-ca
 # Read by interactive sh for the MOTD.
 ENV ENV=/etc/shrc
 
+# What systemd reads when it runs in a container: that it's in one, and the signal it shuts down cleanly on.
+ENV container=docker
+
+STOPSIGNAL SIGRTMIN+3
+
 COPY --from=assembled / /
 
 CMD ["/bin/bash"]
