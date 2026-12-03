@@ -16,8 +16,7 @@ on:
 
 permissions:
   contents: read
-  # ghcr.io/tunneld-it/sandbox-images/sandbox, tagged :<os>, and :latest for
-  # debian.
+  # ghcr.io/tunneld-it/sandbox-images/sandbox, tagged :<os>.
   packages: write
   # github@tunneld.it, the tunneld.it root's role in tunneld-it/infra.
   id-token: write
@@ -31,8 +30,8 @@ jobs:
       # tunneld.it's account allows only so many microVM image builds at once.
       max-parallel: 6
       matrix:
-        # A directory under sandbox/, and the image's tag.
-        os: [debian, fedora]
+        # A directory under sandbox/, and the image's tag. sandbox/debian is kept but not built.
+        os: [fedora]
         platform: [linux/amd64, linux/arm64]
         # A VM is sized by its image, so each size is an image of its own.
         memory: [512, 1024, 2048]
@@ -135,7 +134,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [debian, fedora]
+        os: [fedora]
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -173,7 +172,6 @@ jobs:
           images: ghcr.io/${{ github.repository }}/sandbox
           tags: |
             type=raw,value=${{ matrix.os }}
-            type=raw,value=latest,enable=${{ matrix.os == 'debian' }}
 
       - uses: docker/setup-buildx-action@v4
         if: steps.digests.outputs.refs != ''

@@ -1,11 +1,11 @@
 # The tunneld.it sandbox on Fedora: the same tools, users, PATH, MOTD, Docker and Podman as sandbox/debian, with
-# everything but Node and Docker from Fedora's packages. Fedora 44, as its podman is 5.x like Debian's.
+# everything but Node and Docker from Fedora's packages.
 # Copyright (c) 2015 Joyent, Inc. MIT: see LICENSE.docker-node. The node stage comes from nodejs/docker-node at
 # 4730c96eda1aefbf7b952fd725d6b37e9e531a8c.
 
 # From https://github.com/nodejs/docker-node/blob/4730c96eda1aefbf7b952fd725d6b37e9e531a8c/26/trixie/Dockerfile, on
 # Fedora: dnf for its packages, and BuildKit's TARGETARCH for the architecture.
-FROM fedora:44 AS node
+FROM fedora:45 AS node
 
 ARG TARGETARCH
 
@@ -52,7 +52,7 @@ RUN ARCH= \
 # Docker Engine, its CLI, buildx and compose, all statically linked. dockerd runs containerd itself.
 FROM docker:29.10.1-dind AS docker
 
-FROM fedora:44 AS assembled
+FROM fedora:45 AS assembled
 
 # With it set, useradd stamps /etc/shadow with it rather than the build's date.
 ARG SOURCE_DATE_EPOCH
@@ -64,16 +64,10 @@ ENV LANG=C.UTF-8
 ENV NODE_OPTIONS=--use-openssl-ca
 
 # dnf's caches, logs and transaction history differ from build to build, so they go; the rpm database stays, so
-# dnf install still works. Fedora 44's python3 is 3.14, so python3 and python are its python3.15, with pip from
-# ensurepip and upgraded as on Debian.
+# dnf install still works.
 RUN dnf -y install --setopt=install_weak_deps=False --setopt=tsflags=nodocs \
     bindfs busybox file fuse3 git-core iproute iptables-nft jq libatomic libstdc++ lsof nftables podman procps-ng \
-    python3.15 s3fs-fuse util-linux \
-  && python3.15 -m ensurepip --default-pip \
-  && python3.15 -m pip install --no-cache-dir --root-user-action=ignore --upgrade "pip>=26.2.2" "certifi>=2026.10.19" \
-  && ln -s /usr/bin/python3.15 /usr/local/bin/python3 \
-  && ln -s /usr/bin/python3.15 /usr/local/bin/python \
-  && rm -rf /root/.cache \
+    python-unversioned-command python3 python3-pip s3fs-fuse util-linux \
   && dnf clean all \
   && rm -rf /var/cache/dnf /var/cache/libdnf5 /var/lib/dnf /var/log/dnf* /usr/lib/sysimage/libdnf5/transaction_history.sqlite*
 
