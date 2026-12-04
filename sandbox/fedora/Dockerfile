@@ -59,9 +59,8 @@ ARG SOURCE_DATE_EPOCH
 
 ARG TARGETARCH
 
-ENV LANG=C.UTF-8
-
-ENV NODE_OPTIONS=--use-openssl-ca
+ENV LANG=C.UTF-8 \
+  NODE_OPTIONS=--use-openssl-ca
 
 # dnf's caches, logs and transaction history differ from build to build, so they go; the rpm database stays, so
 # dnf install still works. iptables stays nf_tables, which Docker's networking was tested with on the microVM;
@@ -170,6 +169,7 @@ RUN python3 --version | grep -q '^Python 3\.15\.' \
   && test -u /usr/bin/newgidmap \
   && for user in node python docker; do grep -q "^$user:" /etc/subuid && grep -q "^$user:" /etc/subgid; done \
   && systemctl --version \
+  && test "$(readlink -f /sbin/init)" = /usr/lib/systemd/systemd \
   && test -x /usr/bin/dbus-broker \
   && test -e /usr/lib64/libcriu.so.2 \
   && iptables-legacy --version \
@@ -201,28 +201,32 @@ FROM scratch
 # /usr/local/share/doc/node/LICENSE, each package under node_modules, and /usr/share/licenses for Docker's
 # Apache-2.0.
 LABEL org.opencontainers.image.title="tunneld-it/sandbox-images/sandbox:fedora" \
-  org.opencontainers.image.description="Python, Node, Docker, Podman, git, curl, jq, procps, iproute, iptables, nftables, lsof, file, busybox, s3fs and bindfs on Fedora for a rowdy sandbox, prebuilt by tunneld-it/sandbox-images" \
+  org.opencontainers.image.description="Python, Node, Docker, Podman, git, curl, jq, procps, iproute, iptables, nftables, lsof, file, busybox, s3fs and bindfs on Fedora for a tunneld.it sandbox, prebuilt by tunneld-it/sandbox-images" \
   org.opencontainers.image.url="https://tunneld.it" \
   org.opencontainers.image.source="https://github.com/tunneld-it/sandbox-images" \
   org.opencontainers.image.vendor="tunneld.it" \
   org.opencontainers.image.licenses="PSF-2.0 AND MIT AND Artistic-2.0 AND MPL-2.0 AND GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-2-Clause AND lsof AND curl AND Apache-2.0"
 
-# Each user's ~/.local/bin, where pipx, uv and pip --user put tools. node's, python's and docker's come after the
-# system directories, so a tool installed as one of them can't shadow a system one when root runs it.
-ENV PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/node/.local/bin:/home/python/.local/bin:/home/docker/.local/bin
+# container: what systemd reads to know it's in a container. ENV: read by interactive sh for the MOTD. LIBTUNNEL__*
+# and TUNNELD_*: tunneld is the entrypoint and runs CMD; it answers the microVM's lifecycle hooks on rowdy's old port,
+# and mints its Cloudflare tunnel for tunneld.it on the run hook. PATH: each user's ~/.local/bin, where pipx, uv and
+# pip --user put tools. node's, python's and docker's come after the system directories, so a tool installed as one
+# of them can't shadow a system one when root runs it.
+ENV container=docker \
+  ENV=/etc/shrc \
+  LANG=C.UTF-8 \
+  LIBTUNNEL__CLOUDFLARE=1 \
+  LIBTUNNEL__CLOUDFLARE_MINT_WAIT=0 \
+  NODE_OPTIONS=--use-openssl-ca \
+  PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/node/.local/bin:/home/python/.local/bin:/home/docker/.local/bin \
+  TUNNELD_HOOKS_ADDR=:32768 \
+  TUNNELD_LOG=debug \
+  TUNNELD_PROVIDER=tunneld.it \
+  TUNNELD_SILENT=1
 
-ENV LANG=C.UTF-8
-
-ENV NODE_OPTIONS=--use-openssl-ca
-
-# Read by interactive sh for the MOTD.
-ENV ENV=/etc/shrc
-
-# What systemd reads when it runs in a container: that it's in one, and the signal it shuts down cleanly on.
-ENV container=docker
-
+# The signal systemd shuts down cleanly on.
 STOPSIGNAL SIGRTMIN+3
 
 COPY --from=assembled / /
 
-CMD ["/bin/bash"]
+CMD ["/sbin/init"]
