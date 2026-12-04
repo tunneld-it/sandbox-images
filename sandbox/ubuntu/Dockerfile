@@ -170,6 +170,7 @@ ENV ENV=/etc/shrc
 # What systemd reads when it runs in a container: that it's in one, and the signal it shuts down cleanly on.
 ENV container=docker
 ENV TUNNELD_SILENT=1
+ENV TUNNELD_HOOKS_ADDR=:32768
 
 STOPSIGNAL SIGRTMIN+3
 
