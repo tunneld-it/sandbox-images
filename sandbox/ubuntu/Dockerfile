@@ -1,0 +1,178 @@
+# The tunneld.it sandbox, minimal: Ubuntu with Python, Node, Docker, Podman and common tools, Node from NodeSource's
+# apt repository and Docker from its static binaries.
+
+# Docker Engine, its CLI, buildx and compose, all statically linked. dockerd runs containerd itself.
+FROM docker:29.10.1-dind AS docker
+
+FROM ubuntu:26.04 AS assembled
+
+# With it set, useradd stamps /etc/shadow with it rather than the build's date.
+ARG SOURCE_DATE_EPOCH
+
+ARG TARGETARCH
+
+ENV LANG=C.UTF-8
+
+ENV NODE_OPTIONS=--use-openssl-ca
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# apt's lists, caches and logs, and dpkg's and debconf's backups, differ from build to build, so they go; the dpkg
+# database stays, so apt install still works once apt update has run. pip installs without
+# --break-system-packages, as on Fedora. systemd's install writes a random /etc/machine-id; empty,
+# systemd makes one when it starts.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates curl \
+  && curl -fsSL --create-dirs -o /etc/apt/keyrings/nodesource.asc \
+  https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
+  && printf '%s\n' 'Types: deb' 'URIs: https://deb.nodesource.com/node_26.x' 'Suites: nodistro' 'Components: main' \
+  'Signed-By: /etc/apt/keyrings/nodesource.asc' > /etc/apt/sources.list.d/nodesource.sources \
+  && apt-get update \
+  && apt-get install -y --no-install-recommends \
+  bindfs busybox conmon crun file fuse3 git iproute2 iptables jq lsof nftables nodejs passt podman procps \
+  python-is-python3 python3 python3-pip s3fs systemd systemd-sysv uidmap util-linux \
+  && rm -f /usr/lib/python3*/EXTERNALLY-MANAGED \
+  && : > /etc/machine-id \
+  && apt-get clean \
+  && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/log/apt /var/log/dpkg.log /var/log/alternatives.log \
+  /var/cache/debconf/*-old /var/lib/dpkg/*-old
+
+COPY --from=docker \
+  /usr/local/bin/containerd-shim-runc-v2 /usr/local/bin/docker /usr/local/bin/docker-init /usr/local/bin/docker-proxy \
+  /usr/local/bin/runc \
+  /usr/local/bin/
+
+# Off PATH: common/dockerd, as dockerd, runs it.
+COPY --from=docker /usr/local/bin/dockerd /usr/local/libexec/docker/dockerd
+
+COPY --from=docker /usr/local/libexec/docker/cli-plugins/ /usr/local/libexec/docker/cli-plugins/
+
+COPY common/motd common/shrc /etc/
+
+COPY common/containers/ /etc/containers/
+
+COPY --chmod=755 common/dockerd common/podman /usr/local/bin/
+
+COPY --chmod=755 common/delegate-cgroups common/podman-network /usr/local/libexec/sandbox/
+
+# busybox fills in only the tools nothing on PATH provides. The image's own ubuntu user goes, so node can be 1000.
+RUN busybox="$(command -v busybox)" \
+  && for tool in $(busybox --list); do command -v "$tool" >/dev/null || ln -s "$busybox" "/usr/bin/$tool"; done \
+  && echo 'export NODE_OPTIONS="--use-openssl-ca${NODE_OPTIONS:+ $NODE_OPTIONS}"' > /etc/profile.d/node-ca.sh \
+  && esc="$(printf '\033')" \
+  && sed -i \
+  -e "s|@PYTHON@|$(python3 -c 'import platform; print(platform.python_version())')|" \
+  -e "s|@NODE@|$(node --version | cut -c2-)|" \
+  -e "s|@DOCKER@|$(docker --version | cut -d' ' -f3 | tr -d ,)|" \
+  -e "s|@PODMAN@|$(podman --version | cut -d' ' -f3)|" \
+  -e "s|@OS@|Ubuntu $(. /etc/os-release && echo "$VERSION_ID")|" \
+  -e "s|@ARCH@|$TARGETARCH|" \
+  -e "s|@INSTALL@|apt update \&\& apt install|" \
+  -e "s|{B}|$esc[1m|g" -e "s|{D}|$esc[2m|g" -e "s|{C}|$esc[36m|g" -e "s|{G}|$esc[32m|g" -e "s|{R}|$esc[0m|g" \
+  /etc/motd \
+  && printf '\n. /etc/shrc\n' >> /etc/bash.bashrc \
+  && userdel --remove ubuntu \
+  && for entry in node:1000 python:1001 docker:1002; do \
+  user="${entry%:*}" id="${entry#*:}" \
+  && groupadd -g "$id" "$user" \
+  && useradd -u "$id" -g "$user" -s /bin/bash -m "$user" \
+  && chmod 711 "/home/$user" \
+  && install -d -o "$user" -g "$user" -m 755 "/home/$user/.local" "/home/$user/.local/bin"; \
+  done \
+  && usermod -aG docker node \
+  && usermod -aG docker python
+
+# smoke tests
+RUN python3 --version \
+  && python --version \
+  && pip --version \
+  && test "$(readlink -f /sbin/init)" = /usr/lib/systemd/systemd \
+  && test ! -s /etc/machine-id \
+  && ! ls /usr/lib/python3*/EXTERNALLY-MANAGED 2>/dev/null \
+  && node --version \
+  && npm --version \
+  && git --version \
+  && curl --version \
+  && ps --version \
+  && pkill --version \
+  && jq --version \
+  && ss --version \
+  && ip -V \
+  && lsof -v 2>&1 | grep -q revision \
+  && file --version \
+  && busybox --help >/dev/null \
+  && s3fs --version \
+  && bindfs --version \
+  && fusermount3 --version \
+  && test -u /usr/bin/fusermount3 \
+  && test "$(id -u node):$(id -g node):$(id -u python):$(id -g python):$(id -u docker):$(id -g docker)" = 1000:1000:1001:1001:1002:1002 \
+  && id -nG node | grep -qw docker \
+  && id -nG python | grep -qw docker \
+  && iptables --version | grep -q nf_tables \
+  && ip6tables --version \
+  && docker --version \
+  && test "$(readlink -f "$(command -v dockerd)")" = /usr/local/bin/dockerd \
+  && test "$(head -c 2 /usr/local/bin/dockerd)" = "#!" \
+  && dockerd --version \
+  && runc --version \
+  && containerd-shim-runc-v2 -v \
+  && docker-init --version \
+  && docker buildx version \
+  && docker compose version \
+  && podman --version \
+  && pasta --version \
+  && test -u /usr/bin/newuidmap \
+  && test -u /usr/bin/newgidmap \
+  && for user in node python docker; do grep -q "^$user:" /etc/subuid && grep -q "^$user:" /etc/subgid; done \
+  && test -x /usr/local/libexec/sandbox/podman-network \
+  && test "$(readlink -f "$(command -v podman)")" = /usr/local/bin/podman \
+  && test "$(head -c 2 /usr/local/bin/podman)" = "#!" \
+  && test -x /usr/bin/podman \
+  && crun --version \
+  && conmon --version \
+  && nft --version \
+  && test -f /etc/containers/containers.conf.d/50-tunneld.conf \
+  && ! grep -qE '@[A-Z]+@|\{[A-Z]\}' /etc/motd \
+  && ! bash -i -c true 2>/dev/null | grep -q "$(printf '\033')" \
+  && test -z "$(ENV=/etc/shrc sh -c true)" \
+  && test -z "$(bash -c true)" \
+  && ENV=/etc/shrc sh -i -c true 2>/dev/null | grep -q 'tunneld.it sandbox' \
+  && bash -i -c true 2>/dev/null | grep -q 'tunneld.it sandbox' \
+  && test "$(bash -l -i -c true 2>/dev/null | grep -c 'tunneld.it sandbox')" = 1 \
+  && test -z "$(MOTD_SHOWN=1 bash -i -c true 2>/dev/null)" \
+  && su node -c 'ls /home/python/.local/bin' \
+  && su python -c 'ls /home/node/.local/bin' \
+  && rm -rf /tmp/node-compile-cache /var/cache/ldconfig/aux-cache /root/.npm
+
+# A single layer. Environment and labels don't carry over from a COPY.
+FROM scratch
+
+# revision, version and created are the build's to set. License texts: /usr/share/doc/*/copyright,
+# /usr/share/doc/nodejs, each package under node_modules, and /usr/share/licenses for Docker's Apache-2.0.
+LABEL org.opencontainers.image.title="tunneld-it/sandbox-images/sandbox:ubuntu" \
+  org.opencontainers.image.description="Python, Node, Docker, Podman, git, curl, jq, procps, iproute, iptables, nftables, lsof, file, busybox, s3fs and bindfs on Ubuntu for a rowdy sandbox, prebuilt by tunneld-it/sandbox-images" \
+  org.opencontainers.image.url="https://tunneld.it" \
+  org.opencontainers.image.source="https://github.com/tunneld-it/sandbox-images" \
+  org.opencontainers.image.vendor="tunneld.it" \
+  org.opencontainers.image.licenses="PSF-2.0 AND MIT AND Artistic-2.0 AND MPL-2.0 AND GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-2-Clause AND lsof AND curl AND Apache-2.0"
+
+# Each user's ~/.local/bin, where pipx, uv and pip --user put tools. node's, python's and docker's come after the
+# system directories, so a tool installed as one of them can't shadow a system one when root runs it.
+ENV PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/node/.local/bin:/home/python/.local/bin:/home/docker/.local/bin
+
+ENV LANG=C.UTF-8
+
+ENV NODE_OPTIONS=--use-openssl-ca
+
+# Read by interactive sh for the MOTD.
+ENV ENV=/etc/shrc
+
+# What systemd reads when it runs in a container: that it's in one, and the signal it shuts down cleanly on.
+ENV container=docker
+ENV TUNNELD_SILENT=1
+
+STOPSIGNAL SIGRTMIN+3
+
+COPY --from=assembled / /
+
+CMD ["/sbin/init"]
