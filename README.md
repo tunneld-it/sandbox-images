@@ -16,14 +16,17 @@ demand.
 
 | Image | Dockerfile |
 | --- | --- |
-| `ghcr.io/tunneld-it/sandbox-images/sandbox:fedora` | [`sandbox/fedora/`](sandbox/fedora): Fedora 45 with Python, Node, Docker, Podman and common tools |
-| `ghcr.io/tunneld-it/sandbox-images/sandbox:ubuntu` | [`sandbox/ubuntu/`](sandbox/ubuntu): a minimal Ubuntu 26.04 with Python, Node, Docker, Podman, common tools and systemd, run by tunneld rather than rowdy |
+| `ghcr.io/tunneld-it/sandbox-images/sandbox:fedora` | [`sandbox/fedora/`](sandbox/fedora): Fedora 45 with Python, Node, Docker, Podman, common tools and systemd |
+| `ghcr.io/tunneld-it/sandbox-images/sandbox:ubuntu` | [`sandbox/ubuntu/`](sandbox/ubuntu): a minimal Ubuntu 26.04 with Python, Node, Docker, Podman, common tools and systemd |
 
 Each has root, `node`, `python` and `docker` users (`node` and `python` in the `docker` group), each
 user's `~/.local/bin` on `PATH`, a MOTD in interactive shells, Docker, whose
 daemon a command starts with `dockerd`, and Podman, whose containers get a bridge
 network with outbound access, and on Fedora can be checkpointed and restored
 with CRIU.
+
+Each runs tunneld as its entrypoint, which answers the microVM's lifecycle hooks
+and runs systemd (`/sbin/init`) as the image's `CMD`.
 
 To add an OS, add `sandbox/<os>/Dockerfile` and put `<os>` in the workflow's
 `matrix.os`. The build has to be reproducible: every memory cell of a platform

@@ -35,13 +35,8 @@ jobs:
         platform: [linux/amd64, linux/arm64]
         # A VM is sized by its image, so each size is an image of its own.
         memory: [512, 1024, 2048]
+        # rowdy builds for the runner's architecture.
         include:
-          # What runs the image's CMD after --.
-          - os: fedora
-            entrypoint: /usr/local/bin/rowdy --
-          - os: ubuntu
-            entrypoint: /usr/local/bin/tunneld --
-          # rowdy builds for the runner's architecture.
           - platform: linux/amd64
             runner: ubuntu-24.04
           - platform: linux/arm64
@@ -94,7 +89,8 @@ jobs:
         env:
           ROWDY_BUILD: true
           ROWDY_DOCKERFILE: sandbox/${{ matrix.os }}/Dockerfile
-          ROWDY_ENTRYPOINT: ${{ matrix.entrypoint }}
+          # tunneld runs the image's CMD after --.
+          ROWDY_ENTRYPOINT: /usr/local/bin/tunneld --
           AWS_ROLE_ARN: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/github@tunneld.it
 
       - name: Summary
