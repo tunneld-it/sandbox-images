@@ -71,7 +71,7 @@ ENV LANG=C.UTF-8 \
 RUN dnf -y install --setopt=install_weak_deps=False --setopt=tsflags=nodocs \
     bindfs busybox criu criu-libs dbus-broker file fuse3 git-core iproute iptables iptables-legacy iptables-nft jq \
     libatomic libstdc++ lsof nftables passt podman procps-ng systemd \
-    python-unversioned-command python3 python3-pip s3fs-fuse util-linux \
+    python-unversioned-command python3 python3-pip s3fs-fuse tini util-linux \
   && alternatives --set iptables /usr/bin/iptables-nft \
   && : > /etc/machine-id \
   && dnf clean all \
@@ -164,6 +164,8 @@ RUN python3 --version | grep -q '^Python 3\.15\.' \
   && iptables --version | grep -q nf_tables \
   && ip6tables --version \
   && test -x /usr/local/bin/tunneld \
+  && tini --version \
+  && test -x /usr/bin/tini \
   && test "$(/tunneld-entrypoint.sh echo ok)" = ok \
   && test "$(TUNNELD_HOOK=run TUNNELD_HOOK_RUN_HOOK_PAYLOAD=c2VjcmV0 /etc/tunneld/hooks.d/50-tunneld run 2>&1)" \
     = 'TUNNELD_HOOK=run TUNNELD_HOOK_MICROVM_ID= TUNNELD_HOOK_RUN_HOOK_PAYLOAD=8 bytes' \

@@ -30,7 +30,7 @@ RUN apt-get update \
   && apt-get update \
   && apt-get install -y --no-install-recommends \
   bindfs busybox conmon crun file fuse3 git iproute2 iptables jq lsof nftables nodejs passt podman procps \
-  python-is-python3 python3 python3-pip s3fs systemd systemd-sysv uidmap util-linux \
+  python-is-python3 python3 python3-pip s3fs systemd systemd-sysv tini uidmap util-linux \
   && rm -f /usr/lib/python3*/EXTERNALLY-MANAGED \
   && : > /etc/machine-id \
   && apt-get clean \
@@ -119,6 +119,8 @@ RUN python3 --version \
   && iptables --version | grep -q nf_tables \
   && ip6tables --version \
   && test -x /usr/local/bin/tunneld \
+  && tini --version \
+  && test -x /usr/bin/tini \
   && test "$(/tunneld-entrypoint.sh echo ok)" = ok \
   && test "$(TUNNELD_HOOK=run TUNNELD_HOOK_RUN_HOOK_PAYLOAD=c2VjcmV0 /etc/tunneld/hooks.d/50-tunneld run 2>&1)" \
     = 'TUNNELD_HOOK=run TUNNELD_HOOK_MICROVM_ID= TUNNELD_HOOK_RUN_HOOK_PAYLOAD=8 bytes' \
