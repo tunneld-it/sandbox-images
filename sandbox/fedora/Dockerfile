@@ -1,7 +1,6 @@
 # The tunneld.it sandbox: Fedora with Python, Node, Docker, Podman and common tools, everything but Node and Docker
 # from Fedora's packages.
-# tunneld is the entrypoint and hands PID 1 to /tunneld-entrypoint.sh, which runs CMD, bash for now. systemd is
-# installed for when CMD becomes /sbin/init.
+# tunneld is the entrypoint and hands PID 1 to /tunneld-entrypoint.sh, which runs CMD or, with none, tini.
 # Copyright (c) 2015 Joyent, Inc. MIT: see LICENSE.docker-node. The node stage comes from nodejs/docker-node at
 # 4730c96eda1aefbf7b952fd725d6b37e9e531a8c.
 
@@ -65,7 +64,7 @@ ENV LANG=C.UTF-8 \
   NODE_OPTIONS=--use-openssl-ca
 
 # dnf's caches, logs and transaction history differ from build to build, so they go; the rpm database stays, so
-# dnf install still works. iptables stays nf_tables, which Docker's networking was tested with on the microVM;
+# dnf install still works. iptables stays nf_tables, for Docker's networking on the microVM kernel;
 # iptables-legacy is there for scripts that call it by name. systemd's install writes a random /etc/machine-id; empty,
 # systemd makes one when it starts.
 RUN dnf -y install --setopt=install_weak_deps=False --setopt=tsflags=nodocs \
@@ -224,8 +223,8 @@ LABEL org.opencontainers.image.title="tunneld-it/sandbox-images/sandbox:fedora" 
   org.opencontainers.image.licenses="PSF-2.0 AND MIT AND Artistic-2.0 AND MPL-2.0 AND GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-2-Clause AND lsof AND curl AND Apache-2.0"
 
 # container: what systemd reads to know it's in a container. ENV: read by interactive sh for the MOTD. LIBTUNNEL__*
-# and TUNNELD_*: tunneld is the entrypoint and runs CMD; it answers the microVM's lifecycle hooks on rowdy's old port,
-# and mints its Cloudflare tunnel for tunneld.it on the run hook. PATH: each user's ~/.local/bin, where pipx, uv and
+# and TUNNELD_*: tunneld, the entrypoint, answers the microVM's lifecycle hooks on port 32768 and mints its
+# Cloudflare tunnel for tunneld.it on the run hook. PATH: each user's ~/.local/bin, where pipx, uv and
 # pip --user put tools. node's, python's and docker's come after the system directories, so a tool installed as one
 # of them can't shadow a system one when root runs it. SHELL: the shell for programs that ask, tunneld among them.
 ENV container=docker \
@@ -241,12 +240,12 @@ ENV container=docker \
   TUNNELD_PROVIDER=tunneld.it \
   TUNNELD_SILENT=1
 
-# The signal systemd shuts down cleanly on, kept for when CMD is /sbin/init.
+# The signal systemd shuts down cleanly on.
 STOPSIGNAL SIGRTMIN+3
 
 COPY --from=assembled / /
 
-# The microVM runs ENTRYPOINT without CMD, and the script runs bash when it gets no arguments; docker run passes CMD.
+# docker run runs all of it, with CMD; the microVM runs only its executable.
 ENTRYPOINT ["/usr/local/bin/tunneld", "--", "/tunneld-entrypoint.sh"]
 
 CMD ["/bin/bash"]

@@ -1,9 +1,8 @@
 name: Prebuild
 
 # MicroVM images prebuilt from sandbox/<os>/Dockerfile into tunneld.it's
-# account, so a sandbox can start from one instead of building its own
-# (scaffoldly/rowdy#249). Each cell is rowdy's `--build`; a cell whose image is
-# already built reuses it.
+# account, so a sandbox can start from one instead of building its own. Each
+# cell is rowdy's `--build`; a cell whose image is already built reuses it.
 on:
   # A FROM tag like latest moves without telling us.
   schedule:
@@ -88,8 +87,8 @@ jobs:
         env:
           ROWDY_BUILD: true
           ROWDY_DOCKERFILE: sandbox/${{ matrix.os }}/Dockerfile
-          # Empty, rowdy adds no ENTRYPOINT of its own. The microVM runs the image's ENTRYPOINT executable, without its
-          # arguments or CMD (runs 47574469480, 47576987152).
+          # Empty: rowdy adds no ENTRYPOINT; the image's own stands. The microVM runs only its executable, without
+          # arguments or CMD.
           ROWDY_ENTRYPOINT: ""
           # rowdy's own log, here in the job: as much as it says. It stays out of the microVM image.
           ROWDY_LOG_LEVEL: trace
