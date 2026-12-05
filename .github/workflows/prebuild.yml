@@ -89,8 +89,9 @@ jobs:
         env:
           ROWDY_BUILD: true
           ROWDY_DOCKERFILE: sandbox/${{ matrix.os }}/Dockerfile
-          # tunneld runs the image's CMD after --.
-          ROWDY_ENTRYPOINT: /usr/local/bin/tunneld --
+          # Empty, rowdy adds no ENTRYPOINT of its own, which would clear the image's CMD: the microVM runs the image's
+          # ENTRYPOINT and CMD as they are.
+          ROWDY_ENTRYPOINT: ""
           AWS_ROLE_ARN: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/github@tunneld.it
 
       - name: Summary

@@ -1,5 +1,6 @@
 # The tunneld.it sandbox, minimal: Ubuntu with Python, Node, Docker, Podman and common tools, Node from NodeSource's
 # apt repository and Docker from its static binaries.
+# tunneld is the entrypoint and hands PID 1 to CMD, bash for now. systemd is installed for when CMD becomes /sbin/init.
 
 # Docker Engine, its CLI, buildx and compose, all statically linked. dockerd runs containerd itself.
 FROM docker:29.10.1-dind AS docker
@@ -152,7 +153,7 @@ LABEL org.opencontainers.image.title="tunneld-it/sandbox-images/sandbox:ubuntu" 
   org.opencontainers.image.url="https://tunneld.it" \
   org.opencontainers.image.source="https://github.com/tunneld-it/sandbox-images" \
   org.opencontainers.image.vendor="tunneld.it" \
-  org.opencontainers.image.licenses="PSF-2.0 AND MIT AND Artistic-2.0 AND MPL-2.0 AND GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-2-Clause AND lsof AND curl AND Apache-2.0"
+  org.opencontainers.image.licenses="PSF-2.0 AND MIT AND Apache-2.0 AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND MPL-2.0 AND BSD-2-Clause AND BSD-3-Clause AND (Artistic-1.0-Perl OR GPL-1.0-or-later) AND curl AND lsof"
 
 # container: what systemd reads to know it's in a container. ENV: read by interactive sh for the MOTD. LIBTUNNEL__*
 # and TUNNELD_*: tunneld is the entrypoint and runs CMD; it answers the microVM's lifecycle hooks on rowdy's old port,
@@ -171,9 +172,11 @@ ENV container=docker \
   TUNNELD_PROVIDER=tunneld.it \
   TUNNELD_SILENT=1
 
-# The signal systemd shuts down cleanly on.
+# The signal systemd shuts down cleanly on, kept for when CMD is /sbin/init.
 STOPSIGNAL SIGRTMIN+3
 
 COPY --from=assembled / /
 
-CMD ["/sbin/init"]
+ENTRYPOINT ["/usr/local/bin/tunneld", "--"]
+
+CMD ["/bin/bash"]

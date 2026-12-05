@@ -26,7 +26,8 @@ network with outbound access, and on Fedora can be checkpointed and restored
 with CRIU.
 
 Each runs tunneld as its entrypoint, which answers the microVM's lifecycle hooks
-and runs systemd (`/sbin/init`) as the image's `CMD`.
+and hands PID 1 to the image's `CMD`, `/bin/bash`. systemd is installed for when
+`CMD` becomes `/sbin/init`.
 
 To add an OS, add `sandbox/<os>/Dockerfile` and put `<os>` in the workflow's
 `matrix.os`. The build has to be reproducible: every memory cell of a platform

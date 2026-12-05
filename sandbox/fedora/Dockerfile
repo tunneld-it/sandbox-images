@@ -1,5 +1,6 @@
 # The tunneld.it sandbox: Fedora with Python, Node, Docker, Podman and common tools, everything but Node and Docker
 # from Fedora's packages.
+# tunneld is the entrypoint and hands PID 1 to CMD, bash for now. systemd is installed for when CMD becomes /sbin/init.
 # Copyright (c) 2015 Joyent, Inc. MIT: see LICENSE.docker-node. The node stage comes from nodejs/docker-node at
 # 4730c96eda1aefbf7b952fd725d6b37e9e531a8c.
 
@@ -224,9 +225,11 @@ ENV container=docker \
   TUNNELD_PROVIDER=tunneld.it \
   TUNNELD_SILENT=1
 
-# The signal systemd shuts down cleanly on.
+# The signal systemd shuts down cleanly on, kept for when CMD is /sbin/init.
 STOPSIGNAL SIGRTMIN+3
 
 COPY --from=assembled / /
 
-CMD ["/sbin/init"]
+ENTRYPOINT ["/usr/local/bin/tunneld", "--"]
+
+CMD ["/bin/bash"]
