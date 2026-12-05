@@ -25,8 +25,10 @@ daemon a command starts with `dockerd`, and Podman, whose containers get a bridg
 network with outbound access, and on Fedora can be checkpointed and restored
 with CRIU.
 
-Each runs tunneld as its entrypoint, which answers the microVM's lifecycle hooks
-and runs systemd (`/sbin/init`) as the image's `CMD`.
+Each runs tunneld, copied in from `ghcr.io/tunneld-it/tunneld:latest` when the
+image builds, as its entrypoint. It answers the microVM's lifecycle hooks
+and hands PID 1 to the image's `CMD`, `/bin/bash`. systemd is installed for when
+`CMD` becomes `/sbin/init`.
 
 To add an OS, add `sandbox/<os>/Dockerfile` and put `<os>` in the workflow's
 `matrix.os`. The build has to be reproducible: every memory cell of a platform
