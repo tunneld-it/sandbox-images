@@ -26,10 +26,17 @@ network with outbound access, and on Fedora can be checkpointed and restored
 with CRIU.
 
 Each runs tunneld, copied in from `ghcr.io/tunneld-it/tunneld:latest` when the
-image builds, as its entrypoint. It answers the microVM's lifecycle hooks
-and hands PID 1 to the image's `CMD`, `/bin/bash`. systemd is installed for when
-`CMD` becomes `/sbin/init`.
+image builds, as its entrypoint. It answers the microVM's lifecycle hooks with
+the scripts in `/etc/tunneld/hooks.d/`, and hands PID 1 to `/tunneld-entrypoint.sh`,
+which runs the image's `CMD`, `/bin/bash`. systemd is installed for when `CMD`
+becomes `/sbin/init`.
 
-To add an OS, add `sandbox/<os>/Dockerfile` and put `<os>` in the workflow's
+Every pull request runs [`check.yml`](.github/workflows/check.yml): actionlint and
+BuildKit's Dockerfile check, then each image built on amd64 and arm64 with its
+smoke tests and [`check-image.sh`](.github/check-image.sh), which runs it as a
+microVM does and answers the ready hook without minting a tunnel. It pushes
+nothing.
+
+To add an OS, add `sandbox/<os>/Dockerfile` and put `<os>` in both workflows'
 `matrix.os`. The build has to be reproducible: every memory cell of a platform
 has to push the same digest, or its tags are left as they were.
