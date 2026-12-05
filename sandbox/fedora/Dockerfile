@@ -88,6 +88,9 @@ COPY --from=docker /usr/local/bin/dockerd /usr/local/libexec/docker/dockerd
 
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/ /usr/local/libexec/docker/cli-plugins/
 
+# tunneld, the entrypoint, at whatever :latest is when the image builds.
+COPY --from=ghcr.io/tunneld-it/tunneld:latest /usr/local/bin/tunneld /usr/local/bin/tunneld
+
 COPY common/motd common/shrc /etc/
 
 COPY common/containers/ /etc/containers/
@@ -154,6 +157,7 @@ RUN python3 --version | grep -q '^Python 3\.15\.' \
   && id -nG python | grep -qw docker \
   && iptables --version | grep -q nf_tables \
   && ip6tables --version \
+  && test -x /usr/local/bin/tunneld \
   && docker --version \
   && test "$(readlink -f "$(command -v dockerd)")" = /usr/local/bin/dockerd \
   && test "$(head -c 2 /usr/local/bin/dockerd)" = "#!" \

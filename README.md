@@ -25,7 +25,8 @@ daemon a command starts with `dockerd`, and Podman, whose containers get a bridg
 network with outbound access, and on Fedora can be checkpointed and restored
 with CRIU.
 
-Each runs tunneld as its entrypoint, which answers the microVM's lifecycle hooks
+Each runs tunneld, copied in from `ghcr.io/tunneld-it/tunneld:latest` when the
+image builds, as its entrypoint. It answers the microVM's lifecycle hooks
 and hands PID 1 to the image's `CMD`, `/bin/bash`. systemd is installed for when
 `CMD` becomes `/sbin/init`.
 

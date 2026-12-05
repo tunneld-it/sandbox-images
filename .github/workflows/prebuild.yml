@@ -85,7 +85,6 @@ jobs:
           image: ghcr.io/${{ github.repository }}/sandbox@${{ steps.build.outputs.digest }}
           name: sandbox-${{ matrix.os }}
           memory: ${{ matrix.memory }}
-          layers-from: ghcr.io/tunneld-it/tunneld:latest
         env:
           ROWDY_BUILD: true
           ROWDY_DOCKERFILE: sandbox/${{ matrix.os }}/Dockerfile
