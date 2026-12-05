@@ -1,0 +1,66 @@
+name: Check
+
+# Every pull request: lints the workflows and Dockerfiles, and builds each image on each platform, running its smoke
+# tests and check-image.sh. It pushes nothing, tags nothing and calls nothing in AWS; Prebuild does that from main.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Dockerfiles
+        run: |
+          for dockerfile in sandbox/*/Dockerfile; do
+            docker buildx build sandbox -f "$dockerfile" --call=check
+          done
+
+  image:
+    name: image (${{ matrix.os }}, ${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [fedora, ubuntu]
+        arch: [amd64, arm64]
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      # The Dockerfile's smoke tests run as it builds. Prebuild's cache is read, never written.
+      - name: Build
+        uses: docker/build-push-action@v7
+        with:
+          context: sandbox
+          file: sandbox/${{ matrix.os }}/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          pull: true
+          load: true
+          tags: sandbox:check
+          cache-from: type=gha,scope=sandbox-${{ matrix.os }}-${{ runner.arch }}
+          provenance: false
+          build-args: SOURCE_DATE_EPOCH=0
+
+      - name: Check
+        run: .github/check-image.sh sandbox:check
