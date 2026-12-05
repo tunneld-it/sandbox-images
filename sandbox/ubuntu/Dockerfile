@@ -1,6 +1,7 @@
 # The tunneld.it sandbox, minimal: Ubuntu with Python, Node, Docker, Podman and common tools, Node from NodeSource's
 # apt repository and Docker from its static binaries.
-# tunneld is the entrypoint and hands PID 1 to CMD, bash for now. systemd is installed for when CMD becomes /sbin/init.
+# tunneld is the entrypoint and hands PID 1 to /tunneld-entrypoint.sh, which runs CMD, bash for now. systemd is installed
+# for when CMD becomes /sbin/init.
 
 # Docker Engine, its CLI, buildx and compose, all statically linked. dockerd runs containerd itself.
 FROM docker:29.10.1-dind AS docker
@@ -48,6 +49,11 @@ COPY --from=docker /usr/local/libexec/docker/cli-plugins/ /usr/local/libexec/doc
 
 # tunneld, the entrypoint, at whatever :latest is when the image builds.
 COPY --from=ghcr.io/tunneld-it/tunneld:latest /usr/local/bin/tunneld /usr/local/bin/tunneld
+
+# tunneld hands PID 1 to this script, and answers each microVM lifecycle hook with the scripts in hooks.d.
+COPY --chmod=755 common/tunneld-entrypoint.sh /tunneld-entrypoint.sh
+
+COPY --chmod=755 common/tunneld/hooks.d/ /etc/tunneld/hooks.d/
 
 COPY common/motd common/shrc /etc/
 
@@ -113,6 +119,9 @@ RUN python3 --version \
   && iptables --version | grep -q nf_tables \
   && ip6tables --version \
   && test -x /usr/local/bin/tunneld \
+  && test "$(/tunneld-entrypoint.sh echo ok)" = ok \
+  && test "$(TUNNELD_HOOK=run TUNNELD_HOOK_RUN_HOOK_PAYLOAD=c2VjcmV0 /etc/tunneld/hooks.d/50-tunneld run 2>&1)" \
+    = 'TUNNELD_HOOK=run TUNNELD_HOOK_MICROVM_ID= TUNNELD_HOOK_RUN_HOOK_PAYLOAD=8 bytes' \
   && docker --version \
   && test "$(readlink -f "$(command -v dockerd)")" = /usr/local/bin/dockerd \
   && test "$(head -c 2 /usr/local/bin/dockerd)" = "#!" \
@@ -181,6 +190,7 @@ STOPSIGNAL SIGRTMIN+3
 
 COPY --from=assembled / /
 
-ENTRYPOINT ["/usr/local/bin/tunneld", "--"]
+# The microVM runs ENTRYPOINT without CMD, and the script runs bash when it gets no arguments; docker run passes CMD.
+ENTRYPOINT ["/usr/local/bin/tunneld", "--", "/tunneld-entrypoint.sh"]
 
 CMD ["/bin/bash"]
