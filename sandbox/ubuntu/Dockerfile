@@ -1,6 +1,7 @@
 # The tunneld.it sandbox, minimal: Ubuntu with Python, Node, Docker, Podman and common tools, Node from NodeSource's
 # apt repository and Docker from its static binaries.
-# tunneld is the entrypoint and hands PID 1 to CMD, bash for now. systemd is installed for when CMD becomes /sbin/init.
+# tunneld is the entrypoint and hands PID 1 to /tunneld-entrypoint.sh, which runs CMD, bash for now. systemd is
+# installed for when CMD becomes /sbin/init.
 
 # Docker Engine, its CLI, buildx and compose, all statically linked. dockerd runs containerd itself.
 FROM docker:29.10.1-dind AS docker
@@ -29,7 +30,7 @@ RUN apt-get update \
   && apt-get update \
   && apt-get install -y --no-install-recommends \
   bindfs busybox conmon crun file fuse3 git iproute2 iptables jq lsof nftables nodejs passt podman procps \
-  python-is-python3 python3 python3-pip s3fs systemd systemd-sysv uidmap util-linux \
+  python-is-python3 python3 python3-pip s3fs systemd systemd-sysv tini uidmap util-linux \
   && rm -f /usr/lib/python3*/EXTERNALLY-MANAGED \
   && : > /etc/machine-id \
   && apt-get clean \
@@ -48,6 +49,11 @@ COPY --from=docker /usr/local/libexec/docker/cli-plugins/ /usr/local/libexec/doc
 
 # tunneld, the entrypoint, at whatever :latest is when the image builds.
 COPY --from=ghcr.io/tunneld-it/tunneld:latest /usr/local/bin/tunneld /usr/local/bin/tunneld
+
+# tunneld hands PID 1 to this script, and answers each microVM lifecycle hook with the scripts in hooks.d.
+COPY --chmod=755 common/tunneld-entrypoint.sh /tunneld-entrypoint.sh
+
+COPY --chmod=755 common/tunneld/hooks.d/ /etc/tunneld/hooks.d/
 
 COPY common/motd common/shrc /etc/
 
@@ -113,6 +119,11 @@ RUN python3 --version \
   && iptables --version | grep -q nf_tables \
   && ip6tables --version \
   && test -x /usr/local/bin/tunneld \
+  && tini --version \
+  && test -x /usr/bin/tini \
+  && test "$(/tunneld-entrypoint.sh echo ok)" = ok \
+  && test "$(TUNNELD_HOOK=run TUNNELD_HOOK_RUN_HOOK_PAYLOAD=c2VjcmV0 /etc/tunneld/hooks.d/50-tunneld run 2>&1)" \
+    = 'TUNNELD_HOOK=run TUNNELD_HOOK_MICROVM_ID= TUNNELD_HOOK_RUN_HOOK_PAYLOAD=8 bytes' \
   && docker --version \
   && test "$(readlink -f "$(command -v dockerd)")" = /usr/local/bin/dockerd \
   && test "$(head -c 2 /usr/local/bin/dockerd)" = "#!" \
@@ -163,7 +174,7 @@ LABEL org.opencontainers.image.title="tunneld-it/sandbox-images/sandbox:ubuntu" 
 # and TUNNELD_*: tunneld is the entrypoint and runs CMD; it answers the microVM's lifecycle hooks on rowdy's old port,
 # and mints its Cloudflare tunnel for tunneld.it on the run hook. PATH: each user's ~/.local/bin, where pipx, uv and
 # pip --user put tools. node's, python's and docker's come after the system directories, so a tool installed as one
-# of them can't shadow a system one when root runs it.
+# of them can't shadow a system one when root runs it. SHELL: the shell for programs that ask, tunneld among them.
 ENV container=docker \
   ENV=/etc/shrc \
   LANG=C.UTF-8 \
@@ -171,6 +182,7 @@ ENV container=docker \
   LIBTUNNEL__CLOUDFLARE_MINT_WAIT=0 \
   NODE_OPTIONS=--use-openssl-ca \
   PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/node/.local/bin:/home/python/.local/bin:/home/docker/.local/bin \
+  SHELL=/bin/bash \
   TUNNELD_HOOKS_ADDR=:32768 \
   TUNNELD_LOG=debug \
   TUNNELD_PROVIDER=tunneld.it \
@@ -181,6 +193,7 @@ STOPSIGNAL SIGRTMIN+3
 
 COPY --from=assembled / /
 
-ENTRYPOINT ["/usr/local/bin/tunneld", "--"]
+# The microVM runs ENTRYPOINT without CMD, and the script runs bash when it gets no arguments; docker run passes CMD.
+ENTRYPOINT ["/usr/local/bin/tunneld", "--", "/tunneld-entrypoint.sh"]
 
 CMD ["/bin/bash"]

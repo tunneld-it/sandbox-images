@@ -1,0 +1,7 @@
+#!/bin/sh
+# Logs each lifecycle hook tunneld answers (tunneld's docs/hooks.md), by what tunneld says of it, and lets it pass.
+# The run hook's payload carries the tunnel's record, which gives up its secret: its size is logged, never the payload.
+echo "TUNNELD_HOOK=$TUNNELD_HOOK" \
+  "TUNNELD_HOOK_MICROVM_ID=${TUNNELD_HOOK_MICROVM_ID-}" \
+  "TUNNELD_HOOK_RUN_HOOK_PAYLOAD=${TUNNELD_HOOK_RUN_HOOK_PAYLOAD:+${#TUNNELD_HOOK_RUN_HOOK_PAYLOAD} bytes}" >&2
+exit 0
