@@ -26,9 +26,10 @@ network with outbound access, and on Fedora can be checkpointed and restored
 with CRIU.
 
 Each runs tunneld, copied in from `ghcr.io/tunneld-it/tunneld:latest` when the
-image builds, as its entrypoint. It answers the microVM's lifecycle hooks with
-the scripts in `/etc/tunneld/hooks.d/`, and hands PID 1 to `/tunneld-entrypoint.sh`,
-which runs the image's `CMD`, `/bin/bash`. systemd is installed for when `CMD`
+image builds, as its entrypoint. It hands PID 1 to `/tunneld-entrypoint.sh`,
+which runs the image's `CMD`, `/bin/bash`, and with `TUNNELD_HOOKS_ADDR` set
+(tunneld.it's create_sandbox passes it) answers the microVM's lifecycle hooks with
+the scripts in `/etc/tunneld/hooks.d/`. systemd is installed for when `CMD`
 becomes `/sbin/init`.
 
 To add an OS, add `sandbox/<os>/Dockerfile` and put `<os>` in the workflow's
