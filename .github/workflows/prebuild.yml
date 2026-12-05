@@ -88,9 +88,11 @@ jobs:
         env:
           ROWDY_BUILD: true
           ROWDY_DOCKERFILE: sandbox/${{ matrix.os }}/Dockerfile
-          # Empty, rowdy adds no ENTRYPOINT of its own, which would clear the image's CMD: the microVM runs the image's
-          # ENTRYPOINT and CMD as they are.
+          # Empty, rowdy adds no ENTRYPOINT of its own. The microVM runs the image's ENTRYPOINT executable, without its
+          # arguments or CMD (runs 47574469480, 47576987152).
           ROWDY_ENTRYPOINT: ""
+          # rowdy's own log, here in the job: as much as it says. It stays out of the microVM image.
+          ROWDY_LOG_LEVEL: trace
           AWS_ROLE_ARN: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/github@tunneld.it
 
       - name: Summary
