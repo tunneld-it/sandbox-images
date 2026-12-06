@@ -31,6 +31,11 @@ the scripts in `/etc/tunneld/hooks.d/`, and hands PID 1 to the image's `CMD`,
 `/usr/local/bin/sandbox`, which runs tini over `sleep infinity` and never exits.
 `docker run -it <image> bash` hands it an interactive shell instead.
 
+Each hook's line, from `hooks.d/50-tunneld`, also goes to `/dev/console`, so it
+reaches the VM's log: the hook name, the microVM's id and the run payload's size,
+never the payload. A script there can't count on `terminate` after `suspend`:
+`suspend` may be the last hook a microVM sends it.
+
 Every pull request runs [`check.yml`](.github/workflows/check.yml): actionlint and
 BuildKit's Dockerfile check, then each image built on amd64 and arm64 with its
 smoke tests and [`check-image.sh`](.github/check-image.sh), which runs it as a
