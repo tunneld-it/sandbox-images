@@ -28,7 +28,7 @@ with CRIU.
 Each runs tunneld, copied in from `ghcr.io/tunneld-it/tunneld:latest` when the
 image builds, as its entrypoint. It answers the microVM's lifecycle hooks with
 the scripts in `/etc/tunneld/hooks.d/`, and hands PID 1 to the image's `CMD`,
-`/tunneld-entrypoint.sh`, which runs tini over `sleep infinity` and never exits.
+`/usr/local/bin/sandbox`, which runs tini over `sleep infinity` and never exits.
 `docker run -it <image> bash` hands it an interactive shell instead.
 
 Every pull request runs [`check.yml`](.github/workflows/check.yml): actionlint and
