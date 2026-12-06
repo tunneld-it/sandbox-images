@@ -1,6 +1,6 @@
 # The tunneld.it sandbox, minimal: Ubuntu with Python, Node, Docker, Podman and common tools, Node from NodeSource's
 # apt repository and Docker from its static binaries.
-# tunneld is the entrypoint and hands PID 1 to /tunneld-entrypoint.sh, which runs CMD or, with none, tini.
+# tunneld is the entrypoint and hands PID 1 to CMD, /tunneld-entrypoint.sh, which runs tini over sleep infinity.
 
 # Docker Engine, its CLI, buildx and compose, all statically linked. dockerd runs containerd itself.
 FROM docker:29.10.1-dind AS docker
@@ -192,7 +192,7 @@ STOPSIGNAL SIGRTMIN+3
 
 COPY --from=assembled / /
 
-# docker run runs all of it, with CMD; the microVM runs only its executable.
-ENTRYPOINT ["/usr/local/bin/tunneld", "--", "/tunneld-entrypoint.sh"]
+# CMD is what tunneld hands PID 1 to; the script never exits.
+ENTRYPOINT ["/usr/local/bin/tunneld", "--"]
 
-CMD ["/bin/bash"]
+CMD ["/tunneld-entrypoint.sh"]

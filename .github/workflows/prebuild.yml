@@ -149,15 +149,18 @@ jobs:
         env:
           OS: ${{ matrix.os }}
           IMAGE: ghcr.io/${{ github.repository }}/sandbox
+          # One per memory size in the build matrix: a tag moves only once every one of its prebuilt images exists.
+          CELLS: 3
         run: |
           set -euo pipefail
           refs=()
           for arch in X64 ARM64; do
-            digests=$(cat digests/digest-"$OS"-"$arch"-*/digest 2>/dev/null | sort -u || true)
-            if [ -z "$digests" ]; then
-              echo "::warning title=Prebuild::sandbox:$OS has no $arch image this run, so its tags are left as they were."
+            cells=$(find digests -mindepth 2 -maxdepth 2 -path "digests/digest-$OS-$arch-*/digest" | wc -l)
+            if [ "$cells" -ne "$CELLS" ]; then
+              echo "::warning title=Prebuild::sandbox:$OS has $cells of $CELLS $arch images this run, so its tags are left as they were."
               exit 0
             fi
+            digests=$(cat digests/digest-"$OS"-"$arch"-*/digest | sort -u)
             if [ "$(echo "$digests" | wc -l)" -ne 1 ]; then
               echo "::error title=Prebuild::sandbox:$OS's $arch cells pushed different digests, so its build isn't reproducible and its tags are left as they were: ${digests//$'\n'/ }"
               exit 1
