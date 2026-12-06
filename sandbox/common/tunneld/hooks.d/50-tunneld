@@ -1,6 +1,8 @@
 #!/bin/sh
 # Logs each lifecycle hook tunneld answers (tunneld's docs/hooks.md), by what tunneld says of it, and lets it pass.
 # The run hook's payload carries the tunnel's record, which gives up its secret: its size is logged, never the payload.
+# suspend may be the last hook a microVM gets: terminate isn't known to reach one that's suspended. A script that
+# fails or times out on suspend or resume ends the sandbox: the microVM is terminated, with no terminate hook.
 echo "TUNNELD_HOOK=$TUNNELD_HOOK" \
   "TUNNELD_HOOK_MICROVM_ID=${TUNNELD_HOOK_MICROVM_ID-}" \
   "TUNNELD_HOOK_RUN_HOOK_PAYLOAD=${TUNNELD_HOOK_RUN_HOOK_PAYLOAD:+${#TUNNELD_HOOK_RUN_HOOK_PAYLOAD} bytes}" >&2

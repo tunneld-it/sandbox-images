@@ -11,8 +11,10 @@ fail() {
   exit 1
 }
 
+# tunneld's stderr, where hook lines go, and its log in the cache dir.
 log() {
-  docker exec "$name" find /root/.cache/tunneld -name '*.log' -exec cat {} +
+  docker logs "$name" 2>&1
+  docker exec "$name" find /root/.cache/tunneld -name '*.log' -exec cat {} + 2>/dev/null || true
 }
 
 cfg=$(docker image inspect "$image" --format '{{json .Config}}')
