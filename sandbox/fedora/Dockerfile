@@ -1,6 +1,6 @@
 # The tunneld.it sandbox: Fedora with Python, Node, Docker, Podman and common tools, everything but Node and Docker
 # from Fedora's packages.
-# tunneld is the entrypoint and hands PID 1 to CMD, /tunneld-entrypoint.sh, which runs tini over sleep infinity.
+# tunneld is the entrypoint and hands PID 1 to CMD, /usr/local/bin/sandbox, which runs tini over sleep infinity.
 # Copyright (c) 2015 Joyent, Inc. MIT: see LICENSE.docker-node. The node stage comes from nodejs/docker-node at
 # 4730c96eda1aefbf7b952fd725d6b37e9e531a8c.
 
@@ -92,7 +92,7 @@ COPY --from=docker /usr/local/libexec/docker/cli-plugins/ /usr/local/libexec/doc
 COPY --from=ghcr.io/tunneld-it/tunneld:latest /usr/local/bin/tunneld /usr/local/bin/tunneld
 
 # tunneld hands PID 1 to this script, and answers each microVM lifecycle hook with the scripts in hooks.d.
-COPY --chmod=755 common/tunneld-entrypoint.sh /tunneld-entrypoint.sh
+COPY --chmod=755 common/sandbox /usr/local/bin/sandbox
 
 COPY --chmod=755 common/tunneld/hooks.d/ /etc/tunneld/hooks.d/
 
@@ -165,7 +165,7 @@ RUN python3 --version | grep -q '^Python 3\.15\.' \
   && test -x /usr/local/bin/tunneld \
   && tini --version \
   && test -x /usr/bin/tini \
-  && test "$(/tunneld-entrypoint.sh echo ok)" = ok \
+  && test "$(/usr/local/bin/sandbox echo ok)" = ok \
   && test "$(TUNNELD_HOOK=run TUNNELD_HOOK_RUN_HOOK_PAYLOAD=c2VjcmV0 /etc/tunneld/hooks.d/50-tunneld run 2>&1)" \
     = 'TUNNELD_HOOK=run TUNNELD_HOOK_MICROVM_ID= TUNNELD_HOOK_RUN_HOOK_PAYLOAD=8 bytes' \
   && docker --version \
@@ -248,4 +248,4 @@ COPY --from=assembled / /
 # CMD is what tunneld hands PID 1 to; the script never exits.
 ENTRYPOINT ["/usr/local/bin/tunneld", "--"]
 
-CMD ["/tunneld-entrypoint.sh"]
+CMD ["/usr/local/bin/sandbox"]

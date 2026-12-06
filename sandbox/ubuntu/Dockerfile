@@ -1,6 +1,6 @@
 # The tunneld.it sandbox, minimal: Ubuntu with Python, Node, Docker, Podman and common tools, Node from NodeSource's
 # apt repository and Docker from its static binaries.
-# tunneld is the entrypoint and hands PID 1 to CMD, /tunneld-entrypoint.sh, which runs tini over sleep infinity.
+# tunneld is the entrypoint and hands PID 1 to CMD, /usr/local/bin/sandbox, which runs tini over sleep infinity.
 
 # Docker Engine, its CLI, buildx and compose, all statically linked. dockerd runs containerd itself.
 FROM docker:29.10.1-dind AS docker
@@ -50,7 +50,7 @@ COPY --from=docker /usr/local/libexec/docker/cli-plugins/ /usr/local/libexec/doc
 COPY --from=ghcr.io/tunneld-it/tunneld:latest /usr/local/bin/tunneld /usr/local/bin/tunneld
 
 # tunneld hands PID 1 to this script, and answers each microVM lifecycle hook with the scripts in hooks.d.
-COPY --chmod=755 common/tunneld-entrypoint.sh /tunneld-entrypoint.sh
+COPY --chmod=755 common/sandbox /usr/local/bin/sandbox
 
 COPY --chmod=755 common/tunneld/hooks.d/ /etc/tunneld/hooks.d/
 
@@ -120,7 +120,7 @@ RUN python3 --version \
   && test -x /usr/local/bin/tunneld \
   && tini --version \
   && test -x /usr/bin/tini \
-  && test "$(/tunneld-entrypoint.sh echo ok)" = ok \
+  && test "$(/usr/local/bin/sandbox echo ok)" = ok \
   && test "$(TUNNELD_HOOK=run TUNNELD_HOOK_RUN_HOOK_PAYLOAD=c2VjcmV0 /etc/tunneld/hooks.d/50-tunneld run 2>&1)" \
     = 'TUNNELD_HOOK=run TUNNELD_HOOK_MICROVM_ID= TUNNELD_HOOK_RUN_HOOK_PAYLOAD=8 bytes' \
   && docker --version \
@@ -195,4 +195,4 @@ COPY --from=assembled / /
 # CMD is what tunneld hands PID 1 to; the script never exits.
 ENTRYPOINT ["/usr/local/bin/tunneld", "--"]
 
-CMD ["/tunneld-entrypoint.sh"]
+CMD ["/usr/local/bin/sandbox"]
