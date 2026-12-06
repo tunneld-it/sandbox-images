@@ -1,6 +1,6 @@
 # The tunneld.it sandbox: Fedora with Python, Node, Docker, Podman and common tools, everything but Node and Docker
 # from Fedora's packages.
-# tunneld is the entrypoint and hands PID 1 to /tunneld-entrypoint.sh, which runs CMD or, with none, tini.
+# tunneld is the entrypoint and hands PID 1 to CMD, /tunneld-entrypoint.sh, which runs tini over sleep infinity.
 # Copyright (c) 2015 Joyent, Inc. MIT: see LICENSE.docker-node. The node stage comes from nodejs/docker-node at
 # 4730c96eda1aefbf7b952fd725d6b37e9e531a8c.
 
@@ -245,7 +245,7 @@ STOPSIGNAL SIGRTMIN+3
 
 COPY --from=assembled / /
 
-# docker run runs all of it, with CMD; the microVM runs only its executable.
-ENTRYPOINT ["/usr/local/bin/tunneld", "--", "/tunneld-entrypoint.sh"]
+# CMD is what tunneld hands PID 1 to; the script never exits.
+ENTRYPOINT ["/usr/local/bin/tunneld", "--"]
 
-CMD ["/bin/bash"]
+CMD ["/tunneld-entrypoint.sh"]

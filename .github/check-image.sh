@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Checks a built sandbox image the way a microVM runs it: ENTRYPOINT without CMD and stdin closed. It answers the
-# ready hook but never posts run, so tunneld mints no tunnel. Usage: check-image.sh <image>
+# Checks a built sandbox image the way a microVM runs it: ENTRYPOINT and CMD, stdin closed. It answers the ready hook
+# but never posts run, so tunneld mints no tunnel. Usage: check-image.sh <image>
 set -euo pipefail
 
 image=$1
@@ -16,9 +16,9 @@ log() {
 }
 
 cfg=$(docker image inspect "$image" --format '{{json .Config}}')
-jq -e '.Entrypoint == ["/usr/local/bin/tunneld", "--", "/tunneld-entrypoint.sh"]' <<<"$cfg" >/dev/null ||
+jq -e '.Entrypoint == ["/usr/local/bin/tunneld", "--"]' <<<"$cfg" >/dev/null ||
   fail "Entrypoint is $(jq -c .Entrypoint <<<"$cfg")"
-jq -e '.Cmd == ["/bin/bash"]' <<<"$cfg" >/dev/null || fail "Cmd is $(jq -c .Cmd <<<"$cfg")"
+jq -e '.Cmd == ["/tunneld-entrypoint.sh"]' <<<"$cfg" >/dev/null || fail "Cmd is $(jq -c .Cmd <<<"$cfg")"
 for kv in TUNNELD_HOOKS_ADDR=0.0.0.0:32768 SHELL=/bin/bash TUNNELD_SILENT=1; do
   jq -e --arg kv "$kv" '.Env | index($kv)' <<<"$cfg" >/dev/null || fail "Env has no $kv"
 done
@@ -29,8 +29,7 @@ out=$(docker run --rm "$image" echo ok)
 echo "docker run <image> <cmd>: runs the command"
 
 trap 'docker stop -t 1 "$name" >/dev/null 2>&1 || true' EXIT
-docker run -d --rm --name "$name" --entrypoint /usr/local/bin/tunneld "$image" -- /tunneld-entrypoint.sh \
-  </dev/null >/dev/null
+docker run -d --rm --name "$name" "$image" </dev/null >/dev/null
 
 code=000
 for _ in $(seq 30); do
@@ -49,9 +48,9 @@ sleep 5
 pid1=$(docker exec "$name" cat /proc/1/comm)
 [ "$pid1" = tini ] || fail "PID 1 is $pid1, not tini"
 if docker exec "$name" pgrep -x bash >/dev/null; then
-  fail "bash is running with no CMD"
+  fail "bash is running"
 fi
-echo "no CMD, stdin closed: still up, PID 1 is tini, no bash"
+echo "ENTRYPOINT and CMD, stdin closed: still up, PID 1 is tini, no bash"
 
 docker exec "$name" bash -c '(sleep 1 &)'
 sleep 4
