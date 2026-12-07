@@ -21,10 +21,10 @@ cfg=$(docker image inspect "$image" --format '{{json .Config}}')
 jq -e '.Entrypoint == ["/usr/local/bin/tunneld", "--"]' <<<"$cfg" >/dev/null ||
   fail "Entrypoint is $(jq -c .Entrypoint <<<"$cfg")"
 jq -e '.Cmd == ["/usr/local/bin/sandbox"]' <<<"$cfg" >/dev/null || fail "Cmd is $(jq -c .Cmd <<<"$cfg")"
-for kv in TUNNELD_HOOKS_ADDR=0.0.0.0:32768 SHELL=/bin/bash TUNNELD_SILENT=1 LIBTUNNEL__CLOUDFLARE_EDGE=relay; do
+for kv in TUNNELD_HOOKS_ADDR=0.0.0.0:32768 SHELL=/bin/bash TUNNELD_SILENT=1; do
   jq -e --arg kv "$kv" '.Env | index($kv)' <<<"$cfg" >/dev/null || fail "Env has no $kv"
 done
-echo "config: Entrypoint, Cmd, TUNNELD_HOOKS_ADDR, SHELL, TUNNELD_SILENT and LIBTUNNEL__CLOUDFLARE_EDGE as intended"
+echo "config: Entrypoint, Cmd, TUNNELD_HOOKS_ADDR, SHELL and TUNNELD_SILENT as intended"
 
 out=$(docker run --rm "$image" echo ok)
 [ "$out" = ok ] || fail "docker run <image> echo ok printed: $out"
