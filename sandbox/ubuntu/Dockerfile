@@ -169,15 +169,17 @@ LABEL org.opencontainers.image.title="tunneld-it/sandbox-images/sandbox:ubuntu" 
   org.opencontainers.image.vendor="tunneld.it" \
   org.opencontainers.image.licenses="PSF-2.0 AND MIT AND Apache-2.0 AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND MPL-2.0 AND BSD-2-Clause AND BSD-3-Clause AND (Artistic-1.0-Perl OR GPL-1.0-or-later) AND curl AND lsof"
 
-# container: what systemd reads to know it's in a container. ENV: read by interactive sh for the MOTD. LIBTUNNEL__*
-# and TUNNELD_*: tunneld, the entrypoint, answers the microVM's lifecycle hooks on port 32768 and mints its
-# Cloudflare tunnel for tunneld.it on the run hook. PATH: each user's ~/.local/bin, where pipx, uv and
-# pip --user put tools. node's, python's and docker's come after the system directories, so a tool installed as one
-# of them can't shadow a system one when root runs it. SHELL: the shell for programs that ask, tunneld among them.
+# container: what systemd reads to know it's in a container. ENV: read by interactive sh for the MOTD. LIBTUNNEL__* and
+# TUNNELD_*: tunneld, the entrypoint, answers the microVM's lifecycle hooks on port 32768 and mints its Cloudflare
+# tunnel for tunneld.it on the run hook, through tunneld.it's relay rather than port 7844. PATH: each user's
+# ~/.local/bin, where pipx, uv and pip --user put tools. node's, python's and docker's come after the system
+# directories, so a tool installed as one of them can't shadow a system one when root runs it. SHELL: the shell for
+# programs that ask, tunneld among them.
 ENV container=docker \
   ENV=/etc/shrc \
   LANG=C.UTF-8 \
   LIBTUNNEL__CLOUDFLARE=1 \
+  LIBTUNNEL__CLOUDFLARE_EDGE=relay \
   LIBTUNNEL__CLOUDFLARE_MINT_WAIT=0 \
   NODE_OPTIONS=--use-openssl-ca \
   PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/node/.local/bin:/home/python/.local/bin:/home/docker/.local/bin \
