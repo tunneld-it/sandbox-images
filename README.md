@@ -36,9 +36,6 @@ A script in `/etc/tunneld/hooks.d/` can't count on `terminate` after `suspend`:
 out on `suspend` or `resume` ends the sandbox: the microVM is terminated, with no
 `terminate` hook.
 
-The images' tunnel goes through the provider's relay, `wss://tunneld.it/relay`
-(`LIBTUNNEL__CLOUDFLARE_EDGE=relay`), not Cloudflare's edge on port 7844.
-
 Every pull request runs [`check.yml`](.github/workflows/check.yml): actionlint and
 BuildKit's Dockerfile check, then each image built on amd64 and arm64 with its
 smoke tests and [`check-image.sh`](.github/check-image.sh), which runs it as a
