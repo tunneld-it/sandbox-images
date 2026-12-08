@@ -53,6 +53,24 @@ RUN ARCH= \
 # Docker Engine, its CLI, buildx and compose, all statically linked. dockerd runs containerd itself.
 FROM docker:29.10.1-dind AS docker
 
+# s3fs-fuse 1.95, built from its release tag against this distro's libraries: 1.96 and later won't mount an empty
+# prefix. 1.95 is a FUSE 2 program.
+FROM fedora:45 AS s3fs
+
+RUN dnf -y install --setopt=install_weak_deps=False autoconf automake gcc-c++ make fuse-devel libcurl-devel \
+    libxml2-devel openssl-devel
+
+ADD --checksum=sha256:0c97b8922f005500d36f72aee29a1345c94191f61d795e2a7b79fb7e3e6f5517 https://github.com/s3fs-fuse/s3fs-fuse/archive/refs/tags/v1.95.tar.gz /src/s3fs.tar.gz
+
+RUN mkdir /src/s3fs \
+  && tar -xzf /src/s3fs.tar.gz -C /src/s3fs --strip-components=1 \
+  && cd /src/s3fs \
+  && ./autogen.sh \
+  && ./configure --prefix=/usr/local \
+  && make -j"$(nproc)" \
+  && make install \
+  && strip /usr/local/bin/s3fs
+
 FROM fedora:45 AS assembled
 
 # With it set, useradd stamps /etc/shadow with it rather than the build's date.
@@ -69,8 +87,8 @@ ENV LANG=C.UTF-8 \
 # systemd makes one when it starts.
 RUN dnf -y install --setopt=install_weak_deps=False --setopt=tsflags=nodocs \
     bindfs busybox criu criu-libs dbus-broker file fuse3 git-core iproute iptables iptables-legacy iptables-nft jq \
-    libatomic libstdc++ lsof nftables passt podman procps-ng systemd \
-    python-unversioned-command python3 python3-pip s3fs-fuse tini util-linux \
+    fuse fuse-libs libatomic libstdc++ lsof nftables passt podman procps-ng systemd \
+    libxml2 python-unversioned-command python3 python3-pip tini util-linux \
   && alternatives --set iptables /usr/bin/iptables-nft \
   && : > /etc/machine-id \
   && dnf clean all \
@@ -95,6 +113,8 @@ COPY --from=ghcr.io/tunneld-it/tunneld:latest /usr/local/bin/tunneld /usr/local/
 COPY --chmod=755 common/sandbox /usr/local/bin/sandbox
 
 COPY --chmod=755 common/tunneld/hooks.d/ /etc/tunneld/hooks.d/
+
+COPY --from=s3fs /usr/local/bin/s3fs /usr/local/bin/s3fs
 
 COPY common/motd common/shrc /etc/
 
@@ -152,7 +172,9 @@ RUN python3 --version | grep -q '^Python 3\.15\.' \
   && lsof -v 2>&1 | grep -q revision \
   && file --version \
   && busybox --help >/dev/null \
-  && s3fs --version \
+  && s3fs --version | grep -q 'V1\.95' \
+  && test "$(readlink -f "$(command -v s3fs)")" = /usr/local/bin/s3fs \
+  && ! ldd /usr/local/bin/s3fs | grep -q 'not found' \
   && bindfs --version \
   && fusermount3 --version \
   && test -u /usr/bin/fusermount3 \
