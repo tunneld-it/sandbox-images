@@ -26,6 +26,10 @@ for kv in TUNNELD_HOOKS_ADDR=0.0.0.0:32768 SHELL=/bin/bash TUNNELD_SILENT=1; do
 done
 echo "config: Entrypoint, Cmd, TUNNELD_HOOKS_ADDR, SHELL and TUNNELD_SILENT as intended"
 
+s3fs=$(docker run --rm --entrypoint s3fs "$image" --version | head -1)
+grep -q "V1\.95" <<<"$s3fs" || fail "s3fs is $s3fs"
+echo "s3fs: $s3fs"
+
 out=$(docker run --rm "$image" echo ok)
 [ "$out" = ok ] || fail "docker run <image> echo ok printed: $out"
 echo "docker run <image> <cmd>: runs the command"
