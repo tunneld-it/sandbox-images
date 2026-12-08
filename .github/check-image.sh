@@ -21,10 +21,10 @@ cfg=$(docker image inspect "$image" --format '{{json .Config}}')
 jq -e '.Entrypoint == ["/usr/local/bin/tunneld", "--"]' <<<"$cfg" >/dev/null ||
   fail "Entrypoint is $(jq -c .Entrypoint <<<"$cfg")"
 jq -e '.Cmd == ["/usr/local/bin/sandbox"]' <<<"$cfg" >/dev/null || fail "Cmd is $(jq -c .Cmd <<<"$cfg")"
-for kv in TUNNELD_HOOKS_ADDR=0.0.0.0:32768 SHELL=/bin/bash TUNNELD_SILENT=1; do
+for kv in TUNNELD_HOOKS_ADDR=0.0.0.0:32768 SHELL=/bin/bash TUNNELD_SILENT=1 TUNNELD_READY_ON_CONNECT=true; do
   jq -e --arg kv "$kv" '.Env | index($kv)' <<<"$cfg" >/dev/null || fail "Env has no $kv"
 done
-echo "config: Entrypoint, Cmd, TUNNELD_HOOKS_ADDR, SHELL and TUNNELD_SILENT as intended"
+echo "config: Entrypoint, Cmd, TUNNELD_HOOKS_ADDR, SHELL, TUNNELD_SILENT and TUNNELD_READY_ON_CONNECT as intended"
 
 s3fs=$(docker run --rm --entrypoint s3fs "$image" --version | head -1)
 grep -q "V1\.95" <<<"$s3fs" || fail "s3fs is $s3fs"
