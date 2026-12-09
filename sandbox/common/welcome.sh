@@ -210,6 +210,26 @@ play_rows() {
 	unquiet
 }
 
+# A pty can start with no size, or a default one, and get its viewer's just after the shell starts. Polls stty for up
+# to 100 ms until the size is at least ROWS by COLS or has held still, then answers as terminal_size does. With no
+# tty there's nothing to wait for.
+settled_size() {
+	local need_rows=$1 need_cols=$2 size last='' rows cols begin tries=0
+	begin=$(now_us)
+	while size=$(stty size 2>/dev/null); do
+		if [[ $size == [1-9]*' '[1-9]* ]]; then
+			read -r rows cols <<<"$size"
+			((rows >= need_rows && cols >= need_cols)) && break
+			[[ $size == "$last" ]] && break
+			last=$size
+		fi
+		((++tries >= 8)) && break
+		[[ -n ${EPOCHREALTIME:-} ]] && (($(now_us) - begin >= 100000)) && break
+		sleep 0.01
+	done
+	terminal_size
+}
+
 case ${1:-} in
 --once)
 	render
@@ -219,10 +239,12 @@ case ${1:-} in
 	file=${2:-/etc/motd}
 	[[ -r $file ]] || exit 1
 	load_motd "$file"
-	read -r rows cols <<<"$(terminal_size)"
 	# The mark plays only beside the MOTD. Narrower, or too short for the frames, which would scroll and miss the
 	# rewind: the MOTD alone.
-	if ((cols >= ${#MARK[0]} + ${#GAP} + MOTD_WIDTH && rows > ${#MARK[@]} && rows > ${#MOTD[@]})); then
+	need_cols=$((${#MARK[0]} + ${#GAP} + MOTD_WIDTH))
+	need_rows=$((${#MOTD[@]} > ${#MARK[@]} ? ${#MOTD[@]} + 1 : ${#MARK[@]} + 1))
+	read -r rows cols <<<"$(settled_size "$need_rows" "$need_cols")"
+	if ((cols >= need_cols && rows >= need_rows)); then
 		render
 		side_by_side
 		play_rows
