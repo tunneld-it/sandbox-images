@@ -4,7 +4,7 @@ MicroVM images for tunneld.it sandboxes, prebuilt so a sandbox can start from
 one instead of building its own image first.
 
 Each OS under `sandbox/` has a Dockerfile, and they share `sandbox/common`: the
-MOTD, the shell hook that prints it, Podman's registry and engine settings, and
+MOTD, the shell hook that prints it, the animated mark it plays beside it, Podman's registry and engine settings, and
 the `dockerd` and `podman` shims that hand cgroup v2 controllers down to
 containers. [`prebuild.yml`](.github/workflows/prebuild.yml) builds each OS in
 its `matrix.os` for `linux/amd64` and `linux/arm64`, pushes each by digest to
@@ -20,7 +20,9 @@ demand.
 | `ghcr.io/tunneld-it/sandbox-images/sandbox:ubuntu` | [`sandbox/ubuntu/`](sandbox/ubuntu): a minimal Ubuntu 26.04 with Python, Node, Docker, Podman, common tools and systemd |
 
 Each has root, `node`, `python` and `docker` users (`node` and `python` in the `docker` group), each
-user's `~/.local/bin` on `PATH`, a MOTD in interactive shells, Docker, whose
+user's `~/.local/bin` on `PATH`, a MOTD in interactive shells (on a terminal, once per
+shell tree, after the tunneld mark animates for about 1.7 s; `~/.hushlogin` skips it, and `NO_COLOR` or
+`TERM=dumb` prints it plain), Docker, whose
 daemon a command starts with `dockerd`, and Podman, whose containers get a bridge
 network with outbound access, and on Fedora can be checkpointed and restored
 with CRIU.
