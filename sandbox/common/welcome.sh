@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # TunnelD Twin Crews, in bash. Loops until Ctrl+C; --once draws the mark in place a single time and exits;
-# --motd [FILE] draws it once beside a MOTD (default /etc/motd), or above it when the terminal is too narrow.
+# --motd [FILE] draws it once beside a MOTD (default /etc/motd), or prints the MOTD alone when the terminal is too
+# narrow or short for both.
 # Any bash, macOS's 3.2 included; bash 5's $EPOCHREALTIME keeps the timing exact, and without it each frame sleeps its length.
 
 MARK=(
@@ -209,24 +210,28 @@ play_rows() {
 	unquiet
 }
 
-render
 case ${1:-} in
---once) play_once ;;
+--once)
+	render
+	play_once
+	;;
 --motd)
 	file=${2:-/etc/motd}
-	[[ -r $file ]] || { play_once; exit; }
+	[[ -r $file ]] || exit 1
 	load_motd "$file"
 	read -r rows cols <<<"$(terminal_size)"
-	# Frames taller or wider than the terminal scroll or wrap, and the rewind then misses them: the MOTD alone.
-	if ((rows <= ${#MARK[@]} || cols < ${#MARK[0]})); then
-		printf '%s\n' "${MOTD[@]}"
-	elif ((cols >= ${#MARK[0]} + ${#GAP} + MOTD_WIDTH)) && ((rows > ${#MOTD[@]})); then
+	# The mark plays only beside the MOTD. Narrower, or too short for the frames, which would scroll and miss the
+	# rewind: the MOTD alone.
+	if ((cols >= ${#MARK[0]} + ${#GAP} + MOTD_WIDTH && rows > ${#MARK[@]} && rows > ${#MOTD[@]})); then
+		render
 		side_by_side
 		play_rows
 	else
-		play_once
 		printf '%s\n' "${MOTD[@]}"
 	fi
 	;;
-*) play_loop ;;
+*)
+	render
+	play_loop
+	;;
 esac

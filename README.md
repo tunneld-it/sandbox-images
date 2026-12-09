@@ -20,8 +20,8 @@ demand.
 | `ghcr.io/tunneld-it/sandbox-images/sandbox:ubuntu` | [`sandbox/ubuntu/`](sandbox/ubuntu): a minimal Ubuntu 26.04 with Python, Node, Docker, Podman, common tools and systemd |
 
 Each has root, `node`, `python` and `docker` users (`node` and `python` in the `docker` group), each
-user's `~/.local/bin` on `PATH`, a MOTD in interactive shells (on a terminal, once per
-shell tree, after the tunneld mark animates for about 1.7 s; `~/.hushlogin` skips it, and `NO_COLOR` or
+user's `~/.local/bin` on `PATH`, a MOTD in interactive shells (on a terminal wide enough for both, once per
+shell tree, beside the tunneld mark as it animates for about 1.7 s; `~/.hushlogin` skips it, and `NO_COLOR` or
 `TERM=dumb` prints it plain), Docker, whose
 daemon a command starts with `dockerd`, and Podman, whose containers get a bridge
 network with outbound access, and on Fedora can be checkpointed and restored
