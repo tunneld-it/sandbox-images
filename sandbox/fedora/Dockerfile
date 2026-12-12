@@ -125,7 +125,7 @@ COPY common/criu/ /etc/criu/
 
 COPY --chmod=755 common/dockerd common/podman /usr/local/bin/
 
-COPY --chmod=755 common/delegate-cgroups common/podman-network common/welcome.sh /usr/local/libexec/sandbox/
+COPY --chmod=755 common/delegate-cgroups common/podman-network /usr/local/libexec/sandbox/
 
 # busybox fills in only the tools nothing on PATH provides. newuidmap and newgidmap are setuid, as rootless podman
 # needs, because Fedora's file capabilities on them don't reach the image.
@@ -227,13 +227,9 @@ RUN python3 --version | grep -q '^Python 3\.15\.' \
   && bash -i -c true 2>/dev/null | grep -q 'tunneld.it sandbox' \
   && test "$(bash -l -i -c true 2>/dev/null | grep -c 'tunneld.it sandbox')" = 1 \
   && test -z "$(MOTD_SHOWN=1 bash -i -c true 2>/dev/null)" \
-  && bash -n /usr/local/libexec/sandbox/welcome.sh \
-  && NO_COLOR=1 LINES=40 COLUMNS=200 bash /usr/local/libexec/sandbox/welcome.sh --motd /etc/motd \
-    | grep -q 'tunneld.it sandbox' \
-  && test -z "$(HOME=/tmp/hush sh -c 'mkdir -p /tmp/hush && touch /tmp/hush/.hushlogin && ENV=/etc/shrc sh -i -c true' 2>/dev/null)" \
   && su node -c 'ls /home/python/.local/bin' \
   && su python -c 'ls /home/node/.local/bin' \
-  && rm -rf /tmp/hush /tmp/node-compile-cache /var/cache/ldconfig/aux-cache /var/lib/lastlog/lastlog2.db
+  && rm -rf /tmp/node-compile-cache /var/cache/ldconfig/aux-cache /var/lib/lastlog/lastlog2.db
 
 # A single layer. Environment and labels don't carry over from a COPY.
 FROM scratch

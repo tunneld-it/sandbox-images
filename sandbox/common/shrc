@@ -1,11 +1,10 @@
 # Interactive shells only, so a command's output never carries the MOTD. MOTD_SHOWN keeps a nested shell from
-# printing it again, and ~/.hushlogin skips it. On a terminal that takes colors, without NO_COLOR, the mark animates
-# beside it; otherwise it prints with its colors stripped.
+# printing it again. Colors only on a terminal that takes them, and never with NO_COLOR.
 case $- in
   *i*)
-    if [ -z "${MOTD_SHOWN:-}" ] && [ -r /etc/motd ] && [ ! -e "${HOME:-/nonexistent}/.hushlogin" ]; then
+    if [ -z "${MOTD_SHOWN:-}" ] && [ -r /etc/motd ]; then
       if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != dumb ]; then
-        bash /usr/local/libexec/sandbox/welcome.sh --motd /etc/motd 2>/dev/null || cat /etc/motd
+        cat /etc/motd
       else
         sed 's/\x1b\[[0-9;]*m//g' /etc/motd
       fi
