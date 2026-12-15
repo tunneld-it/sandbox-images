@@ -87,8 +87,7 @@ jobs:
         env:
           ROWDY_BUILD: true
           ROWDY_DOCKERFILE: sandbox/${{ matrix.os }}/Dockerfile
-          # Empty: rowdy adds no ENTRYPOINT; the image's own stands. The microVM runs only its executable, without
-          # arguments or CMD.
+          # Empty: rowdy adds no ENTRYPOINT; the image's own ENTRYPOINT and CMD stand, and the microVM runs both.
           ROWDY_ENTRYPOINT: ""
           # rowdy's own log, here in the job: as much as it says. It stays out of the microVM image.
           ROWDY_LOG_LEVEL: trace

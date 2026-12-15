@@ -244,24 +244,19 @@ LABEL org.opencontainers.image.title="tunneld-it/sandbox-images/sandbox:fedora" 
   org.opencontainers.image.vendor="tunneld.it" \
   org.opencontainers.image.licenses="PSF-2.0 AND MIT AND Artistic-2.0 AND MPL-2.0 AND GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-2-Clause AND lsof AND curl AND Apache-2.0"
 
-# container: what systemd reads to know it's in a container. ENV: read by interactive sh for the MOTD. LIBTUNNEL__* and
-# TUNNELD_*: tunneld, the entrypoint, answers the microVM's lifecycle hooks on port 32768 and mints its tunnel for
-# tunneld.it on the run hook, which answers once the tunnel's first connection is up. PATH: each user's ~/.local/bin,
-# where pipx, uv and pip --user put tools. node's, python's and docker's come after the system directories, so a tool
-# installed as one of them can't shadow a system one when root runs it. SHELL: the shell for programs that ask, tunneld
-# among them.
+# container: what systemd reads to know it's in a container. ENV: read by interactive sh for the MOTD. TUNNELD_*:
+# tunneld, the entrypoint, answers the microVM's lifecycle hooks on port 32768, and on the run hook connects its tunnel
+# at its default provider with the TUNNELD_TOKEN the run payload carries. PATH: each user's ~/.local/bin, where pipx, uv
+# and pip --user put tools. node's, python's and docker's come after the system directories, so a tool installed as one
+# of them can't shadow a system one when root runs it. SHELL: the shell for programs that ask, tunneld among them.
 ENV container=docker \
   ENV=/etc/shrc \
   LANG=C.UTF-8 \
-  LIBTUNNEL__CLOUDFLARE=1 \
-  LIBTUNNEL__CLOUDFLARE_MINT_WAIT=0 \
   NODE_OPTIONS=--use-openssl-ca \
   PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/node/.local/bin:/home/python/.local/bin:/home/docker/.local/bin \
   SHELL=/bin/bash \
   TUNNELD_HOOKS_ADDR=0.0.0.0:32768 \
   TUNNELD_LOG=debug \
-  TUNNELD_PROVIDER=tunneld.it \
-  TUNNELD_READY_ON_CONNECT=true \
   TUNNELD_SILENT=1
 
 # The signal systemd shuts down cleanly on.
