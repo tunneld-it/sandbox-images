@@ -67,7 +67,9 @@ zombies=$(docker exec "$name" ps -eo stat= | grep -c '^Z' || true)
 [ "$zombies" = 0 ] || fail "$zombies zombie(s) left after an orphan exited"
 echo "orphan: reaped"
 
-if log | grep -E 'fetching tunnel spec|fetched tunnel spec|starting tunnel|minting'; then
+# Before any run hook, tunneld must not have started a tunnel: libtunnel's first lines, or the cloudflared engine's
+# (its supervisor's, bridged at debug, and the tunnel's cache).
+if log | grep -E 'fetching tunnel spec|fetched tunnel spec|starting tunnel|minting|"component":"tunnel"|Connecting via http2|cached the tunnel'; then
   fail "tunneld minted a tunnel before a run hook"
 fi
 echo "minted: nothing"
