@@ -25,6 +25,13 @@ daemon a command starts with `dockerd`, and Podman, whose containers get a bridg
 network with outbound access, and on Fedora can be checkpointed and restored
 with CRIU.
 
+On tunneld.it's microVMs every process runs with `no_new_privs` set, so a
+setuid or file-capability binary can't raise a non-root user's privileges,
+whatever the image sets: `newuidmap` and `newgidmap` (and so rootless Podman as
+`node`, `python` or `docker`), `sudo` and `ping` fail for them there. Root is
+unaffected, an unprivileged user namespace (`unshare -U`, `unshare -Ur`) still
+works, and `/dev/fuse` is `0666`.
+
 Each runs tunneld, copied in from `ghcr.io/tunneld-it/tunneld:latest` when the
 image builds, as its entrypoint. It answers the microVM's lifecycle hooks with
 the scripts in `/etc/tunneld/hooks.d/`, and hands PID 1 to the image's `CMD`,
