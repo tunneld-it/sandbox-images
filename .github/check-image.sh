@@ -21,13 +21,13 @@ cfg=$(docker image inspect "$image" --format '{{json .Config}}')
 jq -e '.Entrypoint == ["/usr/local/bin/tunneld", "--"]' <<<"$cfg" >/dev/null ||
   fail "Entrypoint is $(jq -c .Entrypoint <<<"$cfg")"
 jq -e '.Cmd == ["/usr/local/bin/sandbox"]' <<<"$cfg" >/dev/null || fail "Cmd is $(jq -c .Cmd <<<"$cfg")"
-for kv in TUNNELD_HOOKS_ADDR=0.0.0.0:32768 SHELL=/bin/bash TUNNELD_SILENT=1; do
+for kv in TUNNELD_HOOKS_ADDR=0.0.0.0:32768 SHELL=/bin/bash TUNNELD_SILENT=1 TUNNELD_ORIGINS=-; do
   jq -e --arg kv "$kv" '.Env | index($kv)' <<<"$cfg" >/dev/null || fail "Env has no $kv"
 done
 # tunneld's default provider stands, and nothing of libtunnel's is left.
 stale=$(jq -r '.Env[] | select(test("^(TUNNELD_PROVIDER|TUNNELD_RECORD_ID|TUNNELD_READY_ON_CONNECT|LIBTUNNEL_[A-Z_]*)="))' <<<"$cfg")
 [ -z "$stale" ] || fail "Env still sets: $(tr '\n' ' ' <<<"$stale")"
-echo "config: Entrypoint, Cmd, TUNNELD_HOOKS_ADDR, SHELL and TUNNELD_SILENT as intended; no provider or LIBTUNNEL_* set"
+echo "config: Entrypoint, Cmd, TUNNELD_HOOKS_ADDR, SHELL, TUNNELD_SILENT and TUNNELD_ORIGINS as intended; no provider or LIBTUNNEL_* set"
 
 s3fs=$(docker run --rm --entrypoint s3fs "$image" --version | head -1)
 grep -q "V1\.95" <<<"$s3fs" || fail "s3fs is $s3fs"
@@ -51,6 +51,13 @@ done
 log | grep -q 'hooks.d/50-tunneld ready: TUNNELD_HOOK=ready' || fail "hooks.d/50-tunneld didn't run: $(log | tail -20)"
 log | grep -q 'hook=ready status=200 scripts=1' || fail "ready wasn't answered by one script: $(log | tail -20)"
 echo "ready hook: 200, answered by hooks.d/50-tunneld"
+
+# TUNNELD_ORIGINS=-: no origin served, and no fallback to the shell.
+log | grep -q 'tunneld starting.* origins=0' || fail "tunneld didn't start with no origins: $(log | grep 'tunneld starting')"
+if log | grep -q "exposing this machine's shell"; then
+  fail "tunneld fell back to serving the shell"
+fi
+echo "origins: none served, no shell fallback"
 
 sleep 5
 [ "$(docker inspect -f '{{.State.Running}}' "$name")" = true ] || fail "the container exited"
