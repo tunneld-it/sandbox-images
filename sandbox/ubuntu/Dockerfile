@@ -65,8 +65,9 @@ COPY --from=docker /usr/local/bin/dockerd /usr/local/libexec/docker/dockerd
 
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/ /usr/local/libexec/docker/cli-plugins/
 
-# tunneld, the entrypoint, at whatever :latest is when the image builds.
+# tunneld, the entrypoint, and its license, at whatever :latest is when the image builds.
 COPY --from=ghcr.io/tunneld-it/tunneld:latest /usr/local/bin/tunneld /usr/local/bin/tunneld
+COPY --from=ghcr.io/tunneld-it/tunneld:latest /usr/share/licenses/tunneld/LICENSE /usr/share/licenses/tunneld/LICENSE
 
 # tunneld hands PID 1 to this script, and answers each microVM lifecycle hook with the scripts in hooks.d.
 COPY --chmod=755 common/sandbox /usr/local/bin/sandbox
@@ -141,6 +142,7 @@ RUN python3 --version \
   && iptables --version | grep -q nf_tables \
   && ip6tables --version \
   && test -x /usr/local/bin/tunneld \
+  && grep -q 'GNU GENERAL PUBLIC LICENSE' /usr/share/licenses/tunneld/LICENSE \
   && tini --version \
   && test -x /usr/bin/tini \
   && test "$(/usr/local/bin/sandbox echo ok)" = ok \
@@ -184,7 +186,8 @@ RUN python3 --version \
 FROM scratch
 
 # revision, version and created are the build's to set. License texts: /usr/share/doc/*/copyright,
-# /usr/share/doc/nodejs, each package under node_modules, and /usr/share/licenses for Docker's Apache-2.0.
+# /usr/share/doc/nodejs, each package under node_modules, /usr/share/licenses/tunneld for tunneld's GPL-2.0-or-later,
+# and /usr/share/licenses for Docker's Apache-2.0.
 LABEL org.opencontainers.image.title="tunneld-it/sandbox-images/sandbox:ubuntu" \
   org.opencontainers.image.description="Python, Node, Docker, Podman, git, curl, jq, procps, iproute, iptables, nftables, lsof, file, busybox, s3fs and bindfs on Ubuntu for a tunneld.it sandbox, prebuilt by tunneld-it/sandbox-images" \
   org.opencontainers.image.url="https://tunneld.it" \
