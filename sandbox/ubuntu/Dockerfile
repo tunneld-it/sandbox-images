@@ -66,8 +66,8 @@ COPY --from=docker /usr/local/bin/dockerd /usr/local/libexec/docker/dockerd
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/ /usr/local/libexec/docker/cli-plugins/
 
 # tunneld, the entrypoint, and its license, at whatever :latest is when the image builds.
-COPY --from=ghcr.io/tunneld-it/tunneld:latest /usr/local/bin/tunneld /usr/local/bin/tunneld
-COPY --from=ghcr.io/tunneld-it/tunneld:latest /usr/share/licenses/tunneld/LICENSE /usr/share/licenses/tunneld/LICENSE
+COPY --from=ghcr.io/tunneld-it/tunneld /usr/local/bin/tunneld /usr/local/bin/tunneld
+COPY --from=ghcr.io/tunneld-it/tunneld /usr/share/licenses/tunneld/LICENSE /usr/share/licenses/tunneld/LICENSE
 
 # tunneld hands PID 1 to this script, and answers each microVM lifecycle hook with the scripts in hooks.d.
 COPY --chmod=755 common/sandbox /usr/local/bin/sandbox
