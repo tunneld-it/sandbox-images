@@ -197,9 +197,11 @@ LABEL org.opencontainers.image.title="tunneld-it/sandbox-images/sandbox:ubuntu" 
 
 # container: what systemd reads to know it's in a container. ENV: read by interactive sh for the MOTD. TUNNELD_*:
 # tunneld, the entrypoint, answers the microVM's lifecycle hooks on port 32768, and on the run hook connects its tunnel
-# at its default provider with the TUNNELD_TOKEN the run payload carries. PATH: each user's ~/.local/bin, where pipx, uv
-# and pip --user put tools. node's, python's and docker's come after the system directories, so a tool installed as one
-# of them can't shadow a system one when root runs it. SHELL: the shell for programs that ask, tunneld among them.
+# at its default provider with the TUNNELD_TOKEN the run payload carries. TUNNELD_ORIGINS=-: the tunnel serves no origin
+# until one is added, and answers 503 until then; tunneld runs the shell as its agent shell instead, for its MCP
+# terminal tools and their watch_url. PATH: each user's ~/.local/bin, where pipx, uv and pip --user put tools. node's,
+# python's and docker's come after the system directories, so a tool installed as one of them can't shadow a system one
+# when root runs it. SHELL: the shell for programs that ask, tunneld among them.
 ENV container=docker \
   ENV=/etc/shrc \
   LANG=C.UTF-8 \
@@ -208,6 +210,7 @@ ENV container=docker \
   SHELL=/bin/bash \
   TUNNELD_HOOKS_ADDR=0.0.0.0:32768 \
   TUNNELD_LOG=debug \
+  TUNNELD_ORIGINS=- \
   TUNNELD_SILENT=1
 
 # The signal systemd shuts down cleanly on.
