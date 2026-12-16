@@ -2,12 +2,13 @@
 # apt repository and Docker from its static binaries.
 # tunneld is the entrypoint and hands PID 1 to CMD, /usr/local/bin/sandbox, which runs tini over sleep infinity.
 
+# Docker Hub's images through Google's mirror, mirror.gcr.io: Docker Hub refuses CI's anonymous pulls.
 # Docker Engine, its CLI, buildx and compose, all statically linked. dockerd runs containerd itself.
-FROM docker:29.10.1-dind AS docker
+FROM mirror.gcr.io/library/docker:29.10.1-dind AS docker
 
 # s3fs-fuse 1.95, built from its release tag against this distro's libraries: 1.96 and later won't mount an empty
 # prefix. 1.95 is a FUSE 2 program.
-FROM ubuntu:26.04 AS s3fs
+FROM mirror.gcr.io/library/ubuntu:26.04 AS s3fs
 
 RUN apt-get update \
   && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends autoconf automake ca-certificates g++ \
@@ -24,7 +25,7 @@ RUN mkdir /src/s3fs \
   && make install \
   && strip /usr/local/bin/s3fs
 
-FROM ubuntu:26.04 AS assembled
+FROM mirror.gcr.io/library/ubuntu:26.04 AS assembled
 
 # With it set, useradd stamps /etc/shadow with it rather than the build's date.
 ARG SOURCE_DATE_EPOCH

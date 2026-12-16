@@ -4,9 +4,10 @@
 # Copyright (c) 2015 Joyent, Inc. MIT: see LICENSE.docker-node. The node stage comes from nodejs/docker-node at
 # 4730c96eda1aefbf7b952fd725d6b37e9e531a8c.
 
+# Docker Hub's images through Google's mirror, mirror.gcr.io: Docker Hub refuses CI's anonymous pulls.
 # From https://github.com/nodejs/docker-node/blob/4730c96eda1aefbf7b952fd725d6b37e9e531a8c/26/trixie/Dockerfile, on
 # Fedora: dnf for its packages, and BuildKit's TARGETARCH for the architecture.
-FROM fedora:45 AS node
+FROM mirror.gcr.io/library/fedora:45 AS node
 
 ARG TARGETARCH
 
@@ -51,11 +52,11 @@ RUN ARCH= \
   && ln -s node /opt/node/bin/nodejs
 
 # Docker Engine, its CLI, buildx and compose, all statically linked. dockerd runs containerd itself.
-FROM docker:29.10.1-dind AS docker
+FROM mirror.gcr.io/library/docker:29.10.1-dind AS docker
 
 # s3fs-fuse 1.95, built from its release tag against this distro's libraries: 1.96 and later won't mount an empty
 # prefix. 1.95 is a FUSE 2 program.
-FROM fedora:45 AS s3fs
+FROM mirror.gcr.io/library/fedora:45 AS s3fs
 
 RUN dnf -y install --setopt=install_weak_deps=False autoconf automake gcc-c++ make fuse-devel libcurl-devel \
     libxml2-devel openssl-devel
@@ -71,7 +72,7 @@ RUN mkdir /src/s3fs \
   && make install \
   && strip /usr/local/bin/s3fs
 
-FROM fedora:45 AS assembled
+FROM mirror.gcr.io/library/fedora:45 AS assembled
 
 # With it set, useradd stamps /etc/shadow with it rather than the build's date.
 ARG SOURCE_DATE_EPOCH
