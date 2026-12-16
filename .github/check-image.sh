@@ -52,12 +52,13 @@ log | grep -q 'hooks.d/50-tunneld ready: TUNNELD_HOOK=ready' || fail "hooks.d/50
 log | grep -q 'hook=ready status=200 scripts=1' || fail "ready wasn't answered by one script: $(log | tail -20)"
 echo "ready hook: 200, answered by hooks.d/50-tunneld"
 
-# TUNNELD_ORIGINS=-: no origin served, and no fallback to the shell.
+# TUNNELD_ORIGINS=-: no origin served and no fallback to the shell as one; the shell runs as the agent shell.
 log | grep -q 'tunneld starting.* origins=0' || fail "tunneld didn't start with no origins: $(log | grep 'tunneld starting')"
 if log | grep -q "exposing this machine's shell"; then
   fail "tunneld fell back to serving the shell"
 fi
-echo "origins: none served, no shell fallback"
+log | grep -q 'serving the agent shell' || fail "tunneld runs no agent shell"
+echo "origins: none served, no shell fallback; agent shell running"
 
 sleep 5
 [ "$(docker inspect -f '{{.State.Running}}' "$name")" = true ] || fail "the container exited"
