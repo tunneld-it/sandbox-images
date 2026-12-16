@@ -19,8 +19,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: cachix/install-nix-action@v32
+
+      # flake.nix's checks: actionlint, with shellcheck for the run: scripts.
       - name: actionlint
-        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+        run: nix flake check
 
       - uses: docker/setup-buildx-action@v4
 

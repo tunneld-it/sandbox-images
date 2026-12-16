@@ -49,6 +49,10 @@ smoke tests and [`check-image.sh`](.github/check-image.sh), which runs it as a
 microVM does and answers the ready hook without minting a tunnel. It pushes
 nothing.
 
+With [Nix](https://nixos.org), `nix develop` has podman, actionlint and
+shellcheck, and `nix flake check` runs check.yml's actionlint
+([`flake.nix`](flake.nix)).
+
 To add an OS, add `sandbox/<os>/Dockerfile` and put `<os>` in both workflows'
 `matrix.os`. The build has to be reproducible: every memory cell of a platform
 has to push the same digest, or its tags are left as they were.
