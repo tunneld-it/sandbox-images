@@ -1,46 +1,52 @@
 name: Check
 
-# Every pull request: lints the workflows and Dockerfiles, and builds each image on each platform, running its smoke
-# tests and check-image.sh. It pushes nothing, tags nothing and calls nothing in AWS; Prebuild does that from main.
+# Every pull request: lints the workflows, and builds sandbox:nix on each platform, checking it as a microVM runs it
+# (check-image.sh) and what it carries (smoke-image.sh). It pushes nothing, tags nothing and calls nothing in AWS;
+# Prebuild does that from main. Other repositories call it (workflow_call) with working-directory naming where this
+# repository is in theirs, as tunneld-it/dev does with sandbox-images.
 on:
   pull_request:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: This repository's folder in the caller's checkout.
+        type: string
+        default: .
 
 permissions:
   contents: read
 
 concurrency:
-  group: check-${{ github.event.pull_request.number }}
+  group: check-sandbox-images-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   lint:
     name: lint
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory || '.' }}
     steps:
       - uses: actions/checkout@v7
 
-      - uses: cachix/install-nix-action@v32
+      - uses: tunneld-it/tunneld/.github/actions/nix@09222bdaf980fcd98cfe95cdfbe12afa5e01720e # v0.1.134
+        with:
+          working-directory: ${{ inputs.working-directory || '.' }}
 
       # flake.nix's checks: actionlint, with shellcheck for the run: scripts.
       - name: actionlint
         run: nix flake check
 
-      - uses: docker/setup-buildx-action@v4
-
-      - name: Dockerfiles
-        run: |
-          for dockerfile in sandbox/*/Dockerfile; do
-            docker buildx build sandbox -f "$dockerfile" --call=check
-          done
-
   image:
-    name: image (${{ matrix.os }}, ${{ matrix.arch }})
+    name: image (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory || '.' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [fedora, ubuntu]
-        arch: [amd64, arm64]
         include:
           - arch: amd64
             runner: ubuntu-24.04
@@ -49,21 +55,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: docker/setup-buildx-action@v4
-
-      # The Dockerfile's smoke tests run as it builds. Prebuild's cache is read, never written.
-      - name: Build
-        uses: docker/build-push-action@v7
+      - uses: tunneld-it/tunneld/.github/actions/nix@09222bdaf980fcd98cfe95cdfbe12afa5e01720e # v0.1.134
         with:
-          context: sandbox
-          file: sandbox/${{ matrix.os }}/Dockerfile
-          platforms: linux/${{ matrix.arch }}
-          pull: true
-          load: true
-          tags: sandbox:check
-          cache-from: type=gha,scope=sandbox-${{ matrix.os }}-${{ runner.arch }}
-          provenance: false
-          build-args: SOURCE_DATE_EPOCH=0
+          working-directory: ${{ inputs.working-directory || '.' }}
+
+      - name: Build
+        run: |
+          nix build .#sandbox-nix
+          docker load < result
 
       - name: Check
-        run: .github/check-image.sh sandbox:check
+        run: .github/check-image.sh sandbox:nix
+
+      - name: Smoke
+        run: docker run --rm -i --entrypoint /bin/bash sandbox:nix -s < .github/smoke-image.sh

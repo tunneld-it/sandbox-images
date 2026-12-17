@@ -3,56 +3,72 @@
 MicroVM images for tunneld.it sandboxes, prebuilt so a sandbox can start from
 one instead of building its own image first.
 
-Each OS under `sandbox/` has a Dockerfile, and they share `sandbox/common`: the
-MOTD, the shell hook that prints it, Podman's registry and engine settings, and
-the `dockerd` and `podman` shims that hand cgroup v2 controllers down to
-containers. [`prebuild.yml`](.github/workflows/prebuild.yml) builds each OS in
-its `matrix.os` for `linux/amd64` and `linux/arm64`, pushes each by digest to
+`sandbox:nix` is built by Nix, from [`flake.nix`](flake.nix)'s `sandbox-nix`
+([`sandbox/nix/default.nix`](sandbox/nix/default.nix)): every program in it is
+a nixpkgs package at `flake.lock`'s revision, and tunneld is tunneld's own
+flake's, an input locked there too, so the same lock gives the same image.
+[`sandbox/common`](sandbox/common) has its files: the MOTD, the shell hook that
+prints it, Podman's registry and engine settings, the lifecycle hook scripts,
+and the `dockerd` and `podman` shims that hand cgroup v2 controllers down to
+containers.
+
+[`prebuild.yml`](.github/workflows/prebuild.yml) builds it for `linux/amd64`
+and `linux/arm64`, pushes each by digest to
 `ghcr.io/tunneld-it/sandbox-images/sandbox`, makes its microVM images at 512,
 1024 and 2048 MiB in tunneld.it's AWS account with
-[rowdy](https://github.com/scaffoldly/rowdy)'s Action, and then tags it `:<os>`
-once both platforms are in. It runs daily, on every push to `main`, and on
-demand.
+[rowdy](https://github.com/scaffoldly/rowdy)'s Action, which takes the image
+itself, and then tags it `:nix` once every one is in. It runs on every push to
+`main` and on demand.
 
-| Image | Dockerfile |
-| --- | --- |
-| `ghcr.io/tunneld-it/sandbox-images/sandbox:fedora` | [`sandbox/fedora/`](sandbox/fedora): Fedora 45 with Python, Node, Docker, Podman, common tools and systemd |
-| `ghcr.io/tunneld-it/sandbox-images/sandbox:ubuntu` | [`sandbox/ubuntu/`](sandbox/ubuntu): a minimal Ubuntu 26.04 with Python, Node, Docker, Podman, common tools and systemd |
+| Image                                         | What                                                                                              |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `ghcr.io/tunneld-it/sandbox-images/sandbox:nix` | nixpkgs with Python, Node, Docker, Podman, nix, git, curl, jq, iptables, s3fs, bindfs, lsof and busybox |
 
-Each has root, `node`, `python` and `docker` users (`node` and `python` in the `docker` group), each
-user's `~/.local/bin` on `PATH`, a MOTD in interactive shells, Docker, whose
-daemon a command starts with `dockerd`, and Podman, whose containers get a bridge
-network with outbound access, and on Fedora can be checkpointed and restored
-with CRIU.
+It has root, `node`, `python` and `docker` users (`node` and `python` in the
+`docker` group), each user's `~/.local/bin` on `PATH`, a MOTD in interactive
+shells, Docker, whose daemon a command starts with `dockerd`, Podman, whose
+containers get a bridge network with outbound access, CRIU, and nix, which adds
+anything else: `nix profile add nixpkgs#<package>`. It has no systemd.
+
+Each package's license texts are in `/usr/share/licenses`: `spdx/<id>.txt` from
+SPDX's license list, by the ids nixpkgs' `meta.license` names, and `<package>/`
+naming its own, with tunneld's LICENSE. The image's
+`org.opencontainers.image.licenses` label is all of them.
 
 On tunneld.it's microVMs every process runs with `no_new_privs` set, so a
 setuid or file-capability binary can't raise a non-root user's privileges,
 whatever the image sets: `newuidmap` and `newgidmap` (and so rootless Podman as
-`node`, `python` or `docker`), `sudo` and `ping` fail for them there. Root is
+`node`, `python` or `docker`) and `fusermount3` fail for them there. Root is
 unaffected, an unprivileged user namespace (`unshare -U`, `unshare -Ur`) still
 works, and `/dev/fuse` is `0666`.
 
-Each runs tunneld, copied in from `ghcr.io/tunneld-it/tunneld:latest` when the
-image builds, as its entrypoint. It answers the microVM's lifecycle hooks with
-the scripts in `/etc/tunneld/hooks.d/`, and hands PID 1 to the image's `CMD`,
-`/usr/local/bin/sandbox`, which runs tini over `sleep infinity` and never exits.
-`docker run -it <image> bash` hands it an interactive shell instead.
+It runs tunneld as its entrypoint. It answers the microVM's lifecycle hooks
+with the scripts in `/etc/tunneld/hooks.d/`, and hands PID 1 to the image's
+`CMD`, `/usr/local/bin/sandbox`, which runs tini over `sleep infinity` and never
+exits. `docker run -it <image> bash` hands it an interactive shell instead.
 
 A script in `/etc/tunneld/hooks.d/` can't count on `terminate` after `suspend`:
 `suspend` may be the last hook a microVM sends it. A script that fails or times
 out on `suspend` or `resume` ends the sandbox: the microVM is terminated, with no
 `terminate` hook.
 
-Every pull request runs [`check.yml`](.github/workflows/check.yml): actionlint and
-BuildKit's Dockerfile check, then each image built on amd64 and arm64 with its
-smoke tests and [`check-image.sh`](.github/check-image.sh), which runs it as a
-microVM does and answers the ready hook without minting a tunnel. It pushes
-nothing.
+Every pull request runs [`check.yml`](.github/workflows/check.yml): actionlint
+through `nix flake check`, then the image built on amd64 and arm64, checked by
+[`check-image.sh`](.github/check-image.sh), which runs it as a microVM does and
+answers the ready hook without minting a tunnel, and by
+[`smoke-image.sh`](.github/smoke-image.sh), which runs in it: each tool, the
+users, the setuid helpers and the MOTD. It pushes nothing. Another repository
+calls it as a reusable workflow, with `working-directory` naming this one's
+folder in its checkout.
 
-With [Nix](https://nixos.org), `nix develop` has podman, actionlint and
-shellcheck, and `nix flake check` runs check.yml's actionlint
-([`flake.nix`](flake.nix)).
+```sh
+nix develop                  # podman, skopeo, actionlint and shellcheck
+nix flake check              # check.yml's actionlint
+nix build .#sandbox-nix      # on Linux: the image, for docker load < result
+```
 
-To add an OS, add `sandbox/<os>/Dockerfile` and put `<os>` in both workflows'
-`matrix.os`. The build has to be reproducible: every memory cell of a platform
-has to push the same digest, or its tags are left as they were.
+A change to tunneld reaches the image when `flake.lock` moves:
+[`update-flake-lock.yml`](.github/workflows/update-flake-lock.yml) opens a pull
+request whenever tunneld's `main` has, hourly, and Prebuild runs once it
+merges. nixpkgs moves only by hand, `nix flake update nixpkgs`, since it
+changes every package in the image.

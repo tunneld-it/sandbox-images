@@ -1,0 +1,30 @@
+name: Update flake.lock
+
+# tunneld's main into flake.lock, as a pull request whenever it has moved: sandbox:nix's tunneld, which Prebuild
+# builds once that merges. Only tunneld: a nixpkgs bump changes every package in the image, so it's a pull request of
+# its own, by hand (nix flake update nixpkgs). A pull request opened with the repository's own token runs no
+# workflows, so Check runs on it only with FLAKE_LOCK_TOKEN, a token that may open pull requests here.
+on:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  tunneld:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v32
+
+      - uses: DeterminateSystems/update-flake-lock@v29
+        with:
+          inputs: tunneld
+          branch: update-flake-lock/tunneld
+          pr-title: "flake.lock: tunneld's main"
+          commit-msg: "flake.lock: tunneld's main"
+          token: ${{ secrets.FLAKE_LOCK_TOKEN || github.token }}

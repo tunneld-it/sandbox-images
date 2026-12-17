@@ -1,0 +1,11 @@
+# The actions workflows use, tunneld-it/tunneld's nix among them, pinned by SHA with its tag beside it: one pull
+# request a week for every bump.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
