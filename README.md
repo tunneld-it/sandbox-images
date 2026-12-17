@@ -69,6 +69,6 @@ nix build .#sandbox-nix      # on Linux: the image, for docker load < result
 
 A change to tunneld reaches the image when `flake.lock` moves:
 [`update-flake-lock.yml`](.github/workflows/update-flake-lock.yml) opens a pull
-request whenever tunneld's `main` has, hourly, and Prebuild runs once it
-merges. nixpkgs moves only by hand, `nix flake update nixpkgs`, since it
+request whenever tunneld's `main` has, hourly, after running Check on it itself
+(the pull request links that run), and Prebuild runs once it merges. nixpkgs moves only by hand, `nix flake update nixpkgs`, since it
 changes every package in the image.

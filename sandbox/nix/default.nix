@@ -153,11 +153,20 @@ let
     stdenv.cc.libc
     libfuse2
   ];
-  # A license nixpkgs names by SPDX id is that id; any other, a LicenseRef- of its name.
+  # A license nixpkgs names by SPDX id is that id, a deprecated GNU one (GPL-3.0, LGPL-2.1+) as SPDX replaces it
+  # (-only, -or-later); any other, a LicenseRef- of its name.
+  currentSpdxId =
+    spdxId:
+    if builtins.match "(A?L?GPL|GFDL)-[0-9.]+" spdxId != null then
+      "${spdxId}-only"
+    else if builtins.match "(A?L?GPL|GFDL)-[0-9.]+\\+" spdxId != null then
+      "${lib.removeSuffix "+" spdxId}-or-later"
+    else
+      spdxId;
   spdxIdOf =
     license:
     if builtins.isAttrs license && license ? spdxId then
-      license.spdxId
+      currentSpdxId license.spdxId
     else
       "LicenseRef-"
       + lib.strings.sanitizeDerivationName (

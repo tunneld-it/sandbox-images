@@ -12,6 +12,10 @@ on:
         description: This repository's folder in the caller's checkout.
         type: string
         default: .
+      ref:
+        description: What to check out and check, when not the run's own commit (update-flake-lock.yml's bump).
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -29,8 +33,10 @@ jobs:
         working-directory: ${{ inputs.working-directory || '.' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
-      - uses: tunneld-it/tunneld/.github/actions/nix@09222bdaf980fcd98cfe95cdfbe12afa5e01720e # v0.1.134
+      - uses: tunneld-it/tunneld/.github/actions/nix@09222bdaf980fcd98cfe95cdfbe12afa5e01720e # main
         with:
           working-directory: ${{ inputs.working-directory || '.' }}
 
@@ -54,8 +60,10 @@ jobs:
             runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
-      - uses: tunneld-it/tunneld/.github/actions/nix@09222bdaf980fcd98cfe95cdfbe12afa5e01720e # v0.1.134
+      - uses: tunneld-it/tunneld/.github/actions/nix@09222bdaf980fcd98cfe95cdfbe12afa5e01720e # main
         with:
           working-directory: ${{ inputs.working-directory || '.' }}
 
