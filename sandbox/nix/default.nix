@@ -341,6 +341,10 @@ dockerTools.buildLayeredImage {
 
     install -d -m 700 root
     install -d -m 755 root/.local root/.local/bin
+    # The store is root's, with no daemon, so only root installs with nix: into the default profile, which every
+    # user's PATH has, as root's ~/.nix-profile.
+    install -d nix/var/nix/profiles
+    ln -s /nix/var/nix/profiles/default root/.nix-profile
     install -d -m 755 home
     for entry in node:1000 python:1001 docker:1002; do
       user=''${entry%:*} id=''${entry#*:}
@@ -354,8 +358,10 @@ dockerTools.buildLayeredImage {
       "--"
     ];
     Cmd = [ "/usr/local/bin/sandbox" ];
-    # ENV: read by interactive sh for the MOTD. PATH: each user's ~/.local/bin after the system's, so a tool installed as
-    # one of them can't shadow a system one when root runs it. SHELL: the shell for programs that ask, tunneld among
+    # ENV: read by interactive sh for the MOTD. PATH: root's ~/.local/bin and the default nix profile first, what pip
+    # --user and root's nix profile add install, by its own path, since a user can't read /root; each other user's
+    # ~/.local/bin and nix profile after the system's, so a tool installed as one of them can't shadow a system one
+    # when root runs it. SHELL: the shell for programs that ask, tunneld among
     # them. The certificates' path: nixpkgs' OpenSSL, curl, git and nix read it from these. TUNNELD_*: tunneld answers
     # the microVM's lifecycle hooks on 32768, serves no origin until one is added, and runs the shell as its agent
     # shell.
@@ -363,7 +369,7 @@ dockerTools.buildLayeredImage {
       "ENV=/etc/shrc"
       "LANG=C.UTF-8"
       "NODE_OPTIONS=--use-openssl-ca"
-      "PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/node/.local/bin:/home/python/.local/bin:/home/docker/.local/bin"
+      "PATH=/root/.local/bin:/nix/var/nix/profiles/default/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/node/.local/bin:/home/node/.nix-profile/bin:/home/python/.local/bin:/home/python/.nix-profile/bin:/home/docker/.local/bin:/home/docker/.nix-profile/bin"
       "SHELL=/bin/bash"
       "SSL_CERT_FILE=/etc/ssl/certs/ca-bundle.crt"
       "NIX_SSL_CERT_FILE=/etc/ssl/certs/ca-bundle.crt"
