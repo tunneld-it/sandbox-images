@@ -28,7 +28,8 @@ It has root, `node`, `python` and `docker` users (`node` and `python` in the
 `docker` group), each user's `~/.local/bin` on `PATH`, a MOTD in interactive
 shells, Docker, whose daemon a command starts with `dockerd`, Podman, whose
 containers get a bridge network with outbound access, CRIU, and nix, which adds
-anything else: `nix profile add nixpkgs#<package>`. It has no systemd.
+anything else: `nix profile add nixpkgs#<package>`, as root, into the default
+profile, which every user's `PATH` has. It has no systemd.
 
 Each package's license texts are in `/usr/share/licenses`: `spdx/<id>.txt` from
 SPDX's license list, by the ids nixpkgs' `meta.license` names, and `<package>/`

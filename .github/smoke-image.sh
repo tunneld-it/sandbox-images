@@ -23,4 +23,8 @@ test -z "$(MOTD_SHOWN=1 bash -i -c true 2>/dev/null)"
 su node -c 'ls /home/python/.local/bin'; su python -c 'ls /home/node/.local/bin'
 curl -fsS -o /dev/null https://cache.nixos.org/nix-cache-info && echo tls-ok
 nix eval --expr '1 + 1'
+# What the MOTD says installs more: nix profile add, as root, then the program by name, as root and as a user.
+nix profile add nixpkgs#hello
+hello | grep -q 'Hello, world!'
+su node -c hello | grep -q 'Hello, world!'
 echo smoke: everything answers
