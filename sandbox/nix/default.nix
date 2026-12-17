@@ -11,6 +11,7 @@
   fetchurl,
   runCommand,
   tunneld,
+  nixpkgsRev,
   bashInteractive,
   bindfs,
   busybox,
@@ -260,6 +261,25 @@ let
     build-users-group =
     sandbox = false
   '';
+  # nixpkgs, as `nix profile add nixpkgs#<package>` names it, is the image's own: the same glibc and every package the
+  # binary cache has for it, instead of the global registry's moving nixpkgs-unstable.
+  nixRegistry = builtins.toJSON {
+    version = 2;
+    flakes = [
+      {
+        from = {
+          type = "indirect";
+          id = "nixpkgs";
+        };
+        to = {
+          type = "github";
+          owner = "NixOS";
+          repo = "nixpkgs";
+          rev = nixpkgsRev;
+        };
+      }
+    ];
+  };
 in
 dockerTools.buildLayeredImage {
   name = "sandbox";
@@ -286,6 +306,7 @@ dockerTools.buildLayeredImage {
     printf '%s' ${lib.escapeShellArg subordinateIds} > etc/subgid
     printf '%s\n' ${lib.escapeShellArg containersPolicy} > etc/containers/policy.json
     printf '%s' ${lib.escapeShellArg nixConf} > etc/nix/nix.conf
+    printf '%s\n' ${lib.escapeShellArg nixRegistry} > etc/nix/registry.json
     echo 'hosts: files dns' > etc/nsswitch.conf
     : > etc/machine-id
 
@@ -358,18 +379,18 @@ dockerTools.buildLayeredImage {
       "--"
     ];
     Cmd = [ "/usr/local/bin/sandbox" ];
-    # ENV: read by interactive sh for the MOTD. PATH: root's ~/.local/bin and the default nix profile first, what pip
-    # --user and root's nix profile add install, by its own path, since a user can't read /root; each other user's
-    # ~/.local/bin and nix profile after the system's, so a tool installed as one of them can't shadow a system one
-    # when root runs it. SHELL: the shell for programs that ask, tunneld among
-    # them. The certificates' path: nixpkgs' OpenSSL, curl, git and nix read it from these. TUNNELD_*: tunneld answers
-    # the microVM's lifecycle hooks on 32768, serves no origin until one is added, and runs the shell as its agent
-    # shell.
+    # ENV: read by interactive sh for the MOTD. PATH: root's ~/.local/bin first, what pip --user installs; then
+    # /usr/local's, the dockerd and podman shims among them, ahead of anything installed; then the default nix
+    # profile, root's nix profile add, by its own path since a user can't read /root, ahead of the image's own; each
+    # other user's ~/.local/bin and nix profile after the system's, so a tool installed as one of them can't shadow a
+    # system one when root runs it. SHELL: the shell for programs that ask, tunneld among them. The certificates' path:
+    # nixpkgs' OpenSSL, curl, git and nix read it from these. TUNNELD_*: tunneld answers the microVM's lifecycle hooks
+    # on 32768, serves no origin until one is added, and runs the shell as its agent shell.
     Env = [
       "ENV=/etc/shrc"
       "LANG=C.UTF-8"
       "NODE_OPTIONS=--use-openssl-ca"
-      "PATH=/root/.local/bin:/nix/var/nix/profiles/default/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/node/.local/bin:/home/node/.nix-profile/bin:/home/python/.local/bin:/home/python/.nix-profile/bin:/home/docker/.local/bin:/home/docker/.nix-profile/bin"
+      "PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/nix/var/nix/profiles/default/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/node/.local/bin:/home/node/.nix-profile/bin:/home/python/.local/bin:/home/python/.nix-profile/bin:/home/docker/.local/bin:/home/docker/.nix-profile/bin"
       "SHELL=/bin/bash"
       "SSL_CERT_FILE=/etc/ssl/certs/ca-bundle.crt"
       "NIX_SSL_CERT_FILE=/etc/ssl/certs/ca-bundle.crt"

@@ -32,6 +32,7 @@
         nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           sandbox-nix = pkgs.callPackage ./sandbox/nix {
             tunneld = tunneld.packages.${pkgs.stdenv.hostPlatform.system}.default;
+            nixpkgsRev = nixpkgs.rev;
           };
         }
       );
