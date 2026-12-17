@@ -7,6 +7,7 @@
   stdenv,
   dockerTools,
   buildEnv,
+  fetchFromGitHub,
   fetchurl,
   runCommand,
   tunneld,
@@ -53,7 +54,9 @@
 let
   common = ../common;
 
-  # libfuse 2, which nixpkgs no longer has, for s3fs 1.95: the library alone. fusermount3 mounts for it.
+  # libfuse 2, which nixpkgs no longer has, for s3fs 1.95: the library alone, so root mounts with it and a user can't
+  # (libfuse 2 runs fusermount, which this leaves out). On tunneld.it's microVMs no_new_privs refuses a user's setuid
+  # fusermount anyway.
   libfuse2 = stdenv.mkDerivation {
     pname = "libfuse";
     version = "2.9.9";
@@ -87,53 +90,114 @@ let
 
   python = python3.withPackages (pythonPackages: [ pythonPackages.pip ]);
 
+  # Every program in the image, each a nixpkgs package.
+  toolPackages = [
+    bashInteractive
+    bindfs
+    cacert
+    coreutils
+    criu
+    curl
+    diffutils
+    docker
+    docker-buildx
+    docker-compose
+    file
+    findutils
+    fuse3
+    gawk
+    git
+    gnugrep
+    gnused
+    gnutar
+    gzip
+    iproute2
+    iptables
+    jq
+    less
+    lsof
+    ncurses
+    nftables
+    nix
+    nodejs_26
+    passt
+    podman
+    procps
+    python
+    s3fs_1_95
+    tini
+    util-linux
+    which
+    xz
+  ];
+
   # Everything on PATH, in /bin.
   tools = buildEnv {
     name = "sandbox-tools";
-    paths = [
-      bashInteractive
-      bindfs
-      cacert
-      coreutils
-      criu
-      curl
-      diffutils
-      docker
-      docker-buildx
-      docker-compose
-      file
-      findutils
-      fuse3
-      gawk
-      git
-      gnugrep
-      gnused
-      gnutar
-      gzip
-      iproute2
-      iptables
-      jq
-      less
-      lsof
-      ncurses
-      nftables
-      nix
-      nodejs_26
-      passt
-      podman
-      procps
-      python
-      s3fs_1_95
-      tini
-      util-linux
-      which
-      xz
-    ];
+    paths = toolPackages;
     pathsToLink = [
       "/bin"
       "/share/terminfo"
     ];
   };
+
+  # Each package's licenses, as nixpkgs' meta.license names them, with their texts from SPDX's license list: the
+  # programs, the C library and libfuse 2 under them, and tunneld's GPL-2.0-or-later, whose own LICENSE is there too.
+  spdxLicenseList = fetchFromGitHub {
+    owner = "spdx";
+    repo = "license-list-data";
+    rev = "v3.29.0";
+    hash = "sha256-HFwaQ6iCK/h8fLPKV0dwPJJnqNiE1Cb5lqjflCbLVeU=";
+  };
+  licensedPackages = toolPackages ++ [
+    stdenv.cc.libc
+    libfuse2
+  ];
+  # A license nixpkgs names by SPDX id is that id; any other, a LicenseRef- of its name.
+  spdxIdOf =
+    license:
+    if builtins.isAttrs license && license ? spdxId then
+      license.spdxId
+    else
+      "LicenseRef-"
+      + lib.strings.sanitizeDerivationName (
+        if builtins.isAttrs license then
+          license.shortName or license.fullName or "unknown"
+        else
+          toString license
+      );
+  # A compound license (util-linux's) is each of its licenses.
+  simpleLicensesOf =
+    license:
+    if builtins.isAttrs license && (license.licenseType or "") == "compound" then
+      lib.concatMap simpleLicensesOf license.licenses
+    else
+      [ license ];
+  spdxIdsOf =
+    package: map spdxIdOf (lib.concatMap simpleLicensesOf (lib.toList (package.meta.license or [ ])));
+  spdxIds = lib.unique (lib.concatMap spdxIdsOf licensedPackages ++ [ "GPL-2.0-or-later" ]);
+  licenseTexts = runCommand "sandbox-licenses" { } (
+    ''
+      mkdir -p $out/spdx
+    ''
+    + lib.concatMapStrings (spdxId: ''
+      if [ -f ${spdxLicenseList}/text/${spdxId}.txt ]; then
+        cp ${spdxLicenseList}/text/${spdxId}.txt $out/spdx/
+      else
+        echo "${spdxId}: not in SPDX's license list; see the package's source." > $out/spdx/${spdxId}.txt
+      fi
+    '') spdxIds
+    + lib.concatMapStrings (
+      package:
+      let
+        packageName = package.pname or (lib.getName package);
+      in
+      "mkdir -p $out/${packageName}\n"
+      + lib.concatMapStrings (
+        spdxId: "ln -sf ../spdx/${spdxId}.txt $out/${packageName}/${spdxId}.txt\n"
+      ) (spdxIdsOf package)
+    ) licensedPackages
+  );
 
   arch = if stdenv.hostPlatform.isAarch64 then "arm64" else "amd64";
   esc = builtins.fromJSON ''"\u001b"'';
@@ -178,7 +242,8 @@ let
     python:589824:65536
     docker:655360:65536
   '';
-  # policy.json and registries.conf as containers-common gives them on Fedora; common/containers adds tunneld's.
+  # policy.json as containers-common gives it on a distribution; common/containers adds tunneld's registries and engine
+  # settings.
   containersPolicy = builtins.toJSON { default = [ { type = "insecureAcceptAnything"; } ]; };
   # nix inside the sandbox: one user's store, no build users and no sandbox, as in a container.
   nixConf = ''
@@ -229,6 +294,10 @@ dockerTools.buildLayeredImage {
     cp -r ${common}/criu/. etc/criu/
     install -d etc/tunneld/hooks.d
     install -m 755 ${common}/tunneld/hooks.d/* etc/tunneld/hooks.d/
+
+    install -d usr/share/licenses
+    cp -r ${licenseTexts}/. usr/share/licenses/
+    chmod -R u+w usr/share/licenses
 
     # tunneld, the entrypoint, and its license; the CMD it hands PID 1 to.
     install -m 755 ${lib.getExe tunneld} usr/local/bin/tunneld
@@ -301,6 +370,8 @@ dockerTools.buildLayeredImage {
       "org.opencontainers.image.url" = "https://tunneld.it";
       "org.opencontainers.image.source" = "https://github.com/tunneld-it/sandbox-images";
       "org.opencontainers.image.vendor" = "tunneld.it";
+      # The texts are under /usr/share/licenses: spdx/<id>.txt, and <package>/ naming its own.
+      "org.opencontainers.image.licenses" = lib.concatStringsSep " AND " spdxIds;
     };
   };
 }

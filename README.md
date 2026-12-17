@@ -17,8 +17,8 @@ and `linux/arm64`, pushes each by digest to
 `ghcr.io/tunneld-it/sandbox-images/sandbox`, makes its microVM images at 512,
 1024 and 2048 MiB in tunneld.it's AWS account with
 [rowdy](https://github.com/scaffoldly/rowdy)'s Action, which takes the image
-itself, and then tags it `:nix` once every one is in. It runs daily, on every
-push to `main`, and on demand.
+itself, and then tags it `:nix` once every one is in. It runs on every push to
+`main` and on demand.
 
 | Image                                         | What                                                                                              |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -29,6 +29,11 @@ It has root, `node`, `python` and `docker` users (`node` and `python` in the
 shells, Docker, whose daemon a command starts with `dockerd`, Podman, whose
 containers get a bridge network with outbound access, CRIU, and nix, which adds
 anything else: `nix profile add nixpkgs#<package>`. It has no systemd.
+
+Each package's license texts are in `/usr/share/licenses`: `spdx/<id>.txt` from
+SPDX's license list, by the ids nixpkgs' `meta.license` names, and `<package>/`
+naming its own, with tunneld's LICENSE. The image's
+`org.opencontainers.image.licenses` label is all of them.
 
 On tunneld.it's microVMs every process runs with `no_new_privs` set, so a
 setuid or file-capability binary can't raise a non-root user's privileges,
@@ -63,4 +68,7 @@ nix build .#sandbox-nix      # on Linux: the image, for docker load < result
 ```
 
 A change to tunneld reaches the image when `flake.lock` moves:
-`nix flake update tunneld`.
+[`update-flake-lock.yml`](.github/workflows/update-flake-lock.yml) opens a pull
+request whenever tunneld's `main` has, hourly, and Prebuild runs once it
+merges. nixpkgs moves only by hand, `nix flake update nixpkgs`, since it
+changes every package in the image.

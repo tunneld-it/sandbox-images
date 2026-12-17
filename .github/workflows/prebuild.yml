@@ -3,10 +3,8 @@ name: Prebuild
 # sandbox:nix (flake.nix's sandbox-nix) pushed to ghcr.io, and its microVM images prebuilt from it into tunneld.it's
 # account, so a sandbox can start from one instead of building its own. Each microVM cell is rowdy's `--build`; a cell
 # whose image is already built reuses it.
+# Only when main moves: the image is flake.lock's, which update-flake-lock.yml moves by pull request.
 on:
-  # nixpkgs and tunneld move only with flake.lock, but rowdy's base layer moves without telling us.
-  schedule:
-    - cron: "23 7 * * *"
   push:
     branches: [main]
     paths-ignore:
@@ -38,7 +36,7 @@ jobs:
       - uses: actions/checkout@v7
 
       # flake.nix's shell, which has skopeo, in every step after.
-      - uses: tunneld-it/tunneld/.github/actions/nix@main
+      - uses: tunneld-it/tunneld/.github/actions/nix@09222bdaf980fcd98cfe95cdfbe12afa5e01720e # v0.1.134
 
       - run: nix build .#sandbox-nix
 

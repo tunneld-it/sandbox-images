@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: tunneld-it/tunneld/.github/actions/nix@main
+      - uses: tunneld-it/tunneld/.github/actions/nix@09222bdaf980fcd98cfe95cdfbe12afa5e01720e # v0.1.134
         with:
           working-directory: ${{ inputs.working-directory || '.' }}
 
@@ -55,7 +55,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: tunneld-it/tunneld/.github/actions/nix@main
+      - uses: tunneld-it/tunneld/.github/actions/nix@09222bdaf980fcd98cfe95cdfbe12afa5e01720e # v0.1.134
         with:
           working-directory: ${{ inputs.working-directory || '.' }}
 
