@@ -1,10 +1,10 @@
 name: Prebuild
 
-# MicroVM images prebuilt from sandbox/<os>/Dockerfile into tunneld.it's
-# account, so a sandbox can start from one instead of building its own. Each
-# cell is rowdy's `--build`; a cell whose image is already built reuses it.
+# sandbox:nix (flake.nix's sandbox-nix) pushed to ghcr.io, and its microVM images prebuilt from it into tunneld.it's
+# account, so a sandbox can start from one instead of building its own. Each microVM cell is rowdy's `--build`; a cell
+# whose image is already built reuses it.
 on:
-  # A FROM tag like latest moves without telling us.
+  # nixpkgs and tunneld move only with flake.lock, but rowdy's base layer moves without telling us.
   schedule:
     - cron: "23 7 * * *"
   push:
@@ -15,78 +15,95 @@ on:
 
 permissions:
   contents: read
-  # ghcr.io/tunneld-it/sandbox-images/sandbox, tagged :<os>.
+  # ghcr.io/tunneld-it/sandbox-images/sandbox, tagged :nix.
   packages: write
   # github@tunneld.it, the tunneld.it root's role in tunneld-it/infra.
   id-token: write
 
 jobs:
-  build:
-    name: build (sandbox:${{ matrix.os }}, ${{ matrix.platform }}, ${{ matrix.memory }})
+  # The platform's image, pushed by digest alone to ghcr.io/tunneld-it/sandbox-images/sandbox: Nix builds the same
+  # bytes from the same flake.lock, so each platform's is built once, and every memory size's microVM is made of it.
+  image:
+    name: image (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      # flake.nix's shell, which has skopeo, in every step after.
+      - uses: tunneld-it/tunneld/.github/actions/nix-develop@main
+
+      - run: nix build .#sandbox-nix
+
+      # docker-archive to an OCI layout, whose manifest digest is the one pushed: --preserve-digests keeps it.
+      - name: Push
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}/sandbox
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          skopeo login ghcr.io -u "${{ github.actor }}" --password-stdin <<<"$GHCR_TOKEN"
+          skopeo copy docker-archive:result oci:layout:nix
+          digest=$(jq -r '.manifests[0].digest' layout/index.json)
+          skopeo copy --preserve-digests oci:layout:nix "docker://$IMAGE@$digest"
+          mkdir -p digest
+          echo "$digest" > digest/digest
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digest/digest
+          retention-days: 1
+
+  microvm:
+    name: microvm (${{ matrix.arch }}, ${{ matrix.memory }})
+    needs: image
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       # tunneld.it's account allows only so many microVM image builds at once.
       max-parallel: 6
       matrix:
-        # A directory under sandbox/, and the image's tag.
-        os: [fedora, ubuntu]
-        platform: [linux/amd64, linux/arm64]
+        arch: [amd64, arm64]
         # A VM is sized by its image, so each size is an image of its own.
         memory: [512, 1024, 2048]
         # rowdy builds for the runner's architecture.
         include:
-          - platform: linux/amd64
+          - arch: amd64
             runner: ubuntu-24.04
-          - platform: linux/arm64
+          - arch: arm64
             runner: ubuntu-24.04-arm
     concurrency:
-      group: prebuild-sandbox-${{ matrix.os }}-${{ matrix.platform }}-${{ matrix.memory }}
+      group: prebuild-sandbox-nix-${{ matrix.arch }}-${{ matrix.memory }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: docker/setup-buildx-action@v4
-
-      - uses: docker/login-action@v4
+      - uses: actions/download-artifact@v8
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          name: digest-${{ matrix.arch }}
+          path: digest
 
-      # The platform's image, pushed by digest alone to
-      # ghcr.io/tunneld-it/sandbox-images/sandbox: timestamps are pinned and
-      # there's no provenance, so the same inputs give the same digest. The
-      # context is sandbox/, for the files every OS shares in sandbox/common.
-      - name: Build
-        id: build
-        uses: docker/build-push-action@v7
-        with:
-          context: sandbox
-          file: sandbox/${{ matrix.os }}/Dockerfile
-          platforms: ${{ matrix.platform }}
-          pull: true
-          cache-from: type=gha,scope=sandbox-${{ matrix.os }}-${{ runner.arch }}
-          cache-to: type=gha,scope=sandbox-${{ matrix.os }}-${{ runner.arch }},mode=max
-          outputs: type=image,name=ghcr.io/${{ github.repository }}/sandbox,push-by-digest=true,name-canonical=true,push=true,rewrite-timestamp=true
-          provenance: false
-          build-args: SOURCE_DATE_EPOCH=0
+      - id: digest
+        run: echo "digest=$(cat digest/digest)" >> "$GITHUB_OUTPUT"
 
-      # The microVM image of that digest. rowdy adds its own layer, resolves
-      # every layer's tag itself, and reads the Dockerfile's FROM for its tags.
-      # The Action checks none of its inputs, so these have to be right here.
+      # The microVM image of that digest. rowdy adds its own layer and resolves every layer's tag itself. The Action
+      # checks none of its inputs, so these have to be right here.
       - name: Rowdy Build
         id: rowdy
         uses: scaffoldly/rowdy@github
         with:
           cloud: aws
           compute: microvm
-          image: ghcr.io/${{ github.repository }}/sandbox@${{ steps.build.outputs.digest }}
-          name: sandbox-${{ matrix.os }}
+          image: ghcr.io/${{ github.repository }}/sandbox@${{ steps.digest.outputs.digest }}
+          name: sandbox-nix
           memory: ${{ matrix.memory }}
         env:
           ROWDY_BUILD: true
-          ROWDY_DOCKERFILE: sandbox/${{ matrix.os }}/Dockerfile
           # Empty: rowdy adds no ENTRYPOINT; the image's own ENTRYPOINT and CMD stand, and the microVM runs both.
           ROWDY_ENTRYPOINT: ""
           # rowdy's own log, here in the job: as much as it says. It stays out of the microVM image.
@@ -95,108 +112,43 @@ jobs:
 
       - name: Summary
         env:
-          NAME: sandbox:${{ matrix.os }}
-          PLATFORM: ${{ matrix.platform }}
+          ARCH: ${{ matrix.arch }}
           MEMORY: ${{ matrix.memory }}
           STATUS: ${{ steps.rowdy.outputs.status }}
           ARN: ${{ steps.rowdy.outputs.arn }}
           IMAGE: ${{ steps.rowdy.outputs.image }}
         run: |
           {
-            echo "### $NAME, $PLATFORM, $MEMORY MiB: $STATUS"
+            echo "### sandbox:nix, linux/$ARCH, $MEMORY MiB: $STATUS"
             echo
             echo "- microVM image: \`$ARN\`"
             echo "- image: \`$IMAGE\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # The combine job reads every cell's digest from these.
-      - name: Digest
-        env:
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: |
-          test -n "$DIGEST"
-          mkdir -p digest
-          echo "$DIGEST" > digest/digest
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: digest-${{ matrix.os }}-${{ runner.arch }}-${{ matrix.memory }}
-          path: digest/digest
-          retention-days: 1
-
-  # Each cell pushed its platform's image by digest alone, so the tags are made
-  # here: one index per OS, with one digest per platform. Cells of one OS and
-  # platform push the identical digest whatever their memory.
-  combine:
-    name: combine (sandbox:${{ matrix.os }})
-    needs: build
-    # An OS whose cells all passed still gets its tags when another's failed.
-    if: ${{ !cancelled() }}
+  # :nix, one index with one digest per platform, once every microVM image of both exists.
+  tag:
+    needs: microvm
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [fedora, ubuntu]
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: digest-${{ matrix.os }}-*
+          pattern: digest-*
           path: digests
 
-      - name: Digests
-        id: digests
-        env:
-          OS: ${{ matrix.os }}
-          IMAGE: ghcr.io/${{ github.repository }}/sandbox
-          # One per memory size in the build matrix: a tag moves only once every one of its prebuilt images exists.
-          CELLS: 3
-        run: |
-          set -euo pipefail
-          refs=()
-          for arch in X64 ARM64; do
-            cells=$(find digests -mindepth 2 -maxdepth 2 -path "digests/digest-$OS-$arch-*/digest" | wc -l)
-            if [ "$cells" -ne "$CELLS" ]; then
-              echo "::warning title=Prebuild::sandbox:$OS has $cells of $CELLS $arch images this run, so its tags are left as they were."
-              exit 0
-            fi
-            digests=$(cat digests/digest-"$OS"-"$arch"-*/digest | sort -u)
-            if [ "$(echo "$digests" | wc -l)" -ne 1 ]; then
-              echo "::error title=Prebuild::sandbox:$OS's $arch cells pushed different digests, so its build isn't reproducible and its tags are left as they were: ${digests//$'\n'/ }"
-              exit 1
-            fi
-            refs+=("$IMAGE@$digests")
-          done
-          echo "refs=${refs[*]}" >> "$GITHUB_OUTPUT"
-
-      # Each tag's enable decides which OS gets it.
-      - name: Tags
-        id: meta
-        if: steps.digests.outputs.refs != ''
-        uses: docker/metadata-action@v6
-        with:
-          images: ghcr.io/${{ github.repository }}/sandbox
-          tags: |
-            type=raw,value=${{ matrix.os }}
-
       - uses: docker/setup-buildx-action@v4
-        if: steps.digests.outputs.refs != ''
 
       - uses: docker/login-action@v4
-        if: steps.digests.outputs.refs != ''
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Tag
-        if: steps.digests.outputs.refs != ''
         env:
-          REFS: ${{ steps.digests.outputs.refs }}
+          IMAGE: ghcr.io/${{ github.repository }}/sandbox
         run: |
           set -euo pipefail
-          read -ra refs <<< "$REFS"
-          mapfile -t tags < <(jq -r '.tags[]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
-          args=()
-          for tag in "${tags[@]}"; do args+=(-t "$tag"); done
-          docker buildx imagetools create "${args[@]}" "${refs[@]}"
-          echo "- ${tags[*]}: ${refs[*]}" >> "$GITHUB_STEP_SUMMARY"
+          refs=()
+          for arch in amd64 arm64; do refs+=("$IMAGE@$(cat "digests/digest-$arch/digest")"); done
+          docker buildx imagetools create -t "$IMAGE:nix" "${refs[@]}"
+          echo "- $IMAGE:nix: ${refs[*]}" >> "$GITHUB_STEP_SUMMARY"

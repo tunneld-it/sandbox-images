@@ -57,6 +57,8 @@
         default = pkgs.mkShell {
           packages = with pkgs; [
             podman
+            # Prebuild pushes sandbox:nix with it.
+            skopeo
             actionlint
             shellcheck
           ];
