@@ -18,7 +18,28 @@
     },
     "root": {
       "inputs": {
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "tunneld": "tunneld"
+      }
+    },
+    "tunneld": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797464861,
+        "narHash": "sha256-BTxXS5rfW0FZeV0xmKMybeh1m9iDzeUYvPxgGrFvzyQ=",
+        "owner": "tunneld-it",
+        "repo": "tunneld",
+        "rev": "d867b489382c9ae5defed7d3d6eca93733108511",
+        "type": "github"
+      },
+      "original": {
+        "owner": "tunneld-it",
+        "repo": "tunneld",
+        "type": "github"
       }
     }
   },
