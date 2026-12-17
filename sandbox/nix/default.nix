@@ -1,7 +1,7 @@
 # The tunneld.it sandbox on nixpkgs: Python, Node, Docker, Podman and common tools, every one a Nix package, with
-# nix itself to add more. sandbox/common's files and the users node, python and docker, as fedora/ and ubuntu/ have
-# them. tunneld is tunneld's flake's, the entrypoint, which hands PID 1 to CMD, /usr/local/bin/sandbox, which runs
-# tini over sleep infinity. No systemd: nothing here runs it.
+# nix itself to add more, sandbox/common's files and the users node, python and docker. tunneld is tunneld's flake's,
+# the entrypoint, which hands PID 1 to CMD, /usr/local/bin/sandbox, which runs tini over sleep infinity. No systemd:
+# nothing here runs it.
 {
   lib,
   stdenv,
@@ -73,7 +73,7 @@ let
     '';
   };
 
-  # 1.96 and later won't mount an empty prefix: 1.95's release, as fedora/ builds it, a FUSE 2 program.
+  # 1.96 and later won't mount an empty prefix: 1.95's release, a FUSE 2 program.
   s3fs_1_95 = s3fs.overrideAttrs (s3fsAttrs: {
     version = "1.95";
     src = fetchurl {
@@ -151,7 +151,7 @@ let
       ${common}/motd > $out
   '';
 
-  # The users as fedora/ makes them: node, python and docker, node and python in docker's group.
+  # The users: node, python and docker, node and python in docker's group.
   passwd = ''
     root:x:0:0:root:/root:/bin/bash
     node:x:1000:1000::/home/node:/bin/bash
@@ -192,6 +192,11 @@ dockerTools.buildLayeredImage {
   tag = "nix";
   contents = [ tools ];
   includeNixDB = true;
+  # The directories a distribution's root has, which a machine's init mounts on and programs expect: outside
+  # fakeRootCommands, whose fakechroot binds this machine's /proc and /sys over the image's.
+  extraCommands = ''
+    mkdir -p dev proc sys mnt media opt srv var/lib var/cache var/spool usr/lib usr/share
+  '';
   enableFakechroot = true;
   fakeRootCommands = ''
     set -eu
@@ -251,6 +256,11 @@ dockerTools.buildLayeredImage {
     install -m 4755 ${shadow}/bin/newuidmap ${shadow}/bin/newgidmap usr/bin/
     install -m 4755 ${fuse3}/bin/fusermount3 usr/bin/
 
+    # /usr/bin names every /bin tool, as a merged /usr does, for scripts and #! lines that name them there.
+    for tool in bin/*; do
+      [ -e "usr/$tool" ] || [ -L "usr/$tool" ] || ln -s "/$tool" "usr/$tool"
+    done
+
     install -d -m 700 root
     install -d -m 755 root/.local root/.local/bin
     install -d -m 755 home
@@ -266,8 +276,11 @@ dockerTools.buildLayeredImage {
       "--"
     ];
     Cmd = [ "/usr/local/bin/sandbox" ];
-    # As fedora/'s, less systemd's container=docker; with the certificates' path, which nixpkgs' OpenSSL, curl, git and
-    # nix read from these.
+    # ENV: read by interactive sh for the MOTD. PATH: each user's ~/.local/bin after the system's, so a tool installed as
+    # one of them can't shadow a system one when root runs it. SHELL: the shell for programs that ask, tunneld among
+    # them. The certificates' path: nixpkgs' OpenSSL, curl, git and nix read it from these. TUNNELD_*: tunneld answers
+    # the microVM's lifecycle hooks on 32768, serves no origin until one is added, and runs the shell as its agent
+    # shell.
     Env = [
       "ENV=/etc/shrc"
       "LANG=C.UTF-8"

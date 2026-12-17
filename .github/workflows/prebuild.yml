@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@v7
 
       # flake.nix's shell, which has skopeo, in every step after.
-      - uses: tunneld-it/tunneld/.github/actions/nix-develop@main
+      - uses: tunneld-it/tunneld/.github/actions/nix@main
 
       - run: nix build .#sandbox-nix
 
