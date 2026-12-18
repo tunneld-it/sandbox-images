@@ -68,8 +68,7 @@ nix flake check              # check.yml's actionlint
 nix build .#sandbox-nix      # on Linux: the image, for docker load < result
 ```
 
-A change to tunneld reaches the image when `flake.lock` moves:
-[`update-flake-lock.yml`](.github/workflows/update-flake-lock.yml) opens a pull
-request whenever tunneld's `main` has, hourly, after running Check on it itself
-(the pull request links that run), and Prebuild runs once it merges. nixpkgs moves only by hand, `nix flake update nixpkgs`, since it
+A change to tunneld reaches the image when `flake.lock` moves, by a pull
+request that runs `nix flake update tunneld`; Prebuild runs once it merges.
+nixpkgs moves the same way, `nix flake update nixpkgs`, on its own, since it
 changes every package in the image.
