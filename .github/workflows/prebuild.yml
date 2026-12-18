@@ -3,7 +3,7 @@ name: Prebuild
 # sandbox:nix (flake.nix's sandbox-nix) pushed to ghcr.io, and its microVM images prebuilt from it into tunneld.it's
 # account, so a sandbox can start from one instead of building its own. Each microVM cell is rowdy's `--build`; a cell
 # whose image is already built reuses it.
-# Only when main moves: the image is flake.lock's, which update-flake-lock.yml moves by pull request.
+# Only when main moves: the image is flake.lock's, which moves by pull request.
 on:
   push:
     branches: [main]

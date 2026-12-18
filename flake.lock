@@ -29,11 +29,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797467754,
-        "narHash": "sha256-qPkJqYxR+D10okozdpOjOemx44ktCzvUFpsTAK2vfFg=",
+        "lastModified": 1797576349,
+        "narHash": "sha256-9Zq4qAkDDjjT07UmgeZfBGaDddEPhQrzylU+S/uoBCM=",
         "owner": "tunneld-it",
         "repo": "tunneld",
-        "rev": "09222bdaf980fcd98cfe95cdfbe12afa5e01720e",
+        "rev": "c0818b0f9bc83d87c35b60f142cabc911806de71",
         "type": "github"
       },
       "original": {
